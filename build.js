@@ -6,6 +6,7 @@ const css = fs.readFileSync(path.join(root, "src/css/style.css"), "utf8");
 const jsFiles = [
  "src/js/data.js",
  "src/js/standards_db.js",
+ "src/js/curriculum_real_db.js",
  "src/js/state.js",
  "src/js/eval_engine.js",
  "src/js/parsers.js",
@@ -26,7 +27,7 @@ const html = `<!DOCTYPE html>
 <style>
 ${css}
 </style>
-<style id="pageStyle">@page{size:A4 landscape;margin:12mm}</style>
+<style id="pageStyle">@page{size:A4 portrait;margin:12mm}</style>
 </head>
 <body>
 <header class="app-header">

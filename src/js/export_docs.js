@@ -392,7 +392,7 @@ function buildWeeklyTimeOpTable(cls,sem,sem1Totals){
  }
 
  const html=`<h4>${S.school.year}학년도 ${sem}학기</h4>
-  <table class="compact"><thead>
+  <table class="compact" data-cols="3,3,3,3,3,3,3,3,4,3,3,4,3,3,3,3,3,3,4,4,35"><thead>
    <tr><th rowspan="2">월</th><th rowspan="2">주</th><th colspan="6">요일별 날짜</th><th rowspan="2">휴일수</th><th colspan="3">수업일수</th><th colspan="7">요일별 수업시수</th><th rowspan="2">월별수업일수</th><th rowspan="2">주요행사 및 휴업일</th></tr>
    <tr><th>월</th><th>화</th><th>수</th><th>목</th><th>금</th><th>토</th><th>교</th><th>행</th><th>계</th><th>월</th><th>화</th><th>수</th><th>목</th><th>금</th><th>토</th><th>계</th></tr>
   </thead><tbody>${rowsHtml.join("")}${footerRows}</tbody></table>`;
@@ -404,7 +404,6 @@ function buildAnnualProgressGridHtml(cls,sem,weeks){
  const gd=S.grades[String(cls.grade)];
  const prog=(curClassSem(cls,sem).progress||[]).filter(p=>!p.excess);
  const subjNames=gd.subjects.map(s=>s.name);
- // 3~4과목씩 그룹 분할 (참조: 국·사·도 / 수·과·체 / 음·미·영·창체)
  const groups=[];
  for(let i=0;i<subjNames.length;i+=3){
   if(subjNames.length-i===4){groups.push(subjNames.slice(i,i+4));break;}
@@ -412,7 +411,6 @@ function buildAnnualProgressGridHtml(cls,sem,weeks){
  }
  const wkCount=Math.max(1,weeks.length);
 
- // 과목별 주차 배분
  const bySubj={};
  subjNames.forEach(sn=>{
   const list=prog.filter(p=>p.subject===sn);
@@ -449,38 +447,59 @@ function buildAnnualProgressGridHtml(cls,sem,weeks){
    rows.push(`<tr>${isFirstM?`<td rowspan="${mSpan}"><b>${w.month}</b></td>`:""}<td>${esc(wkLbl)}</td>${cells}</tr>`);
   }
   const sumCells=grp.map(sn=>`<td colspan="2"><b>${(bySubj[sn]&&bySubj[sn].total)||0}</b></td>`).join("");
+  const colsSpec=grp.length===4?"4,7,18,4,18,4,18,4,19,4":grp.length===3?"4,8,25,4,25,4,26,4":"4,8,38,5,40,5";
   return `${gi?'<div class="page-break"></div>':""}
    <h4 class="center">연간 교육과정 진도표 (${S.school.year}학년도 ${sem}학기)</h4>
-   <table class="compact"><thead>
+   <table class="compact" data-cols="${colsSpec}"><thead>
     <tr><th>월</th><th>주</th>${grp.map(sn=>`<th colspan="2">${esc(sn)}</th>`).join("")}</tr>
    </thead><tbody>${rows.join("")}<tr class="sum-row"><td colspan="2">계</td>${sumCells}</tr></tbody></table>`;
  }).join("");
 }
 
-/* ---------- Ⅳ-1. 교과 운영 계획 (교과별 2022 개정 성취기준 원문 정식표 — 참조 15~27쪽) ---------- */
+/* ---------- Ⅳ-1. 교과 운영 계획 (2022 개정 실제 교과 목표·역량·성취기준·핵심아이디어 정식표 — 참조 15~27쪽) ---------- */
 function buildSubjectOpTablesHtml(grade){
- const gd=S.grades[grade], band=bandKeyOf(grade), bandLbl=`${band.replace("-","~")}학년군`;
+ const gd=S.grades[grade], band=bandKeyOf(grade), bandLbl=`【${band.replace("-","~")}학년군】`;
+ const curBand=(typeof SUBJECT_CURRICULUM_2022!=="undefined"&&SUBJECT_CURRICULUM_2022[band])||{};
  const bandMap=STANDARDS_DB_2022[band]||{};
  const targetSubjs=gd.subjects.filter(s=>s.name!=="창체");
  return targetSubjs.map((s,si)=>{
-  const domMap=s.name==="학교자율시간"
-   ?{"학교자율활동":[`[${grade}자율] ${gd.autonomy.title||"학교자율시간"} 활동에 주도적으로 참여하고 산출물을 공유한다.`]}
-   :(bandMap[s.name]||{});
-  const domEntries=Object.entries(domMap);
-  const guide=ASSESSMENT_GUIDE_BY_SUBJECT[s.name];
-  const domRows=domEntries.length?domEntries.map(([dom,stds])=>`<tr>
-    <td class="shade"><b>${esc(dom)}</b></td>
-    <td class="shade"><b>성취기준</b></td>
-    <td class="left">${stds.map(st=>esc(st)).join("<br>")}</td>
-   </tr>`).join("")
-   :`<tr><td class="shade"><b>핵심 영역</b></td><td class="shade"><b>성취기준</b></td><td class="left">2022 개정 ${esc(s.name)} 교과 성취기준에 따라 운영</td></tr>`;
-  return `${si?'<div class="page-break"></div>':""}
-   <h4>${esc(s.name)}과 【${bandLbl}】 (채택 출판사: ${esc(s.publisher||"미선택")})</h4>
-   <table><tbody>
-    <tr><td class="shade" colspan="2"><b>교과역량</b></td><td class="left">◦ 【교과역량】 ${esc(s.competency||"핵심역량 함양")}</td></tr>
-    ${guide?`<tr><td class="shade" colspan="2"><b>지도·평가 유의</b></td><td class="left">◦ ${esc(guide.note)}</td></tr>`:""}
-    ${domRows}
-   </tbody></table>`;
+  const spacedName=s.name==="학교자율시간"?"학교자율시간":(s.name.replace(/\s+/g,"").split("").join(" ")+" 과");
+  const curData=curBand[s.name];
+  let rowsHtml="";
+  if(curData){
+   const goalTxt=(curData.goal||[]).join("\n");
+   const compTxt=curData.competency||`◦【교과역량】${s.competency||""}`;
+   rowsHtml+=`<tr><td class="shade" data-cp="5"><b>목표</b></td><td colspan="2" class="left">${esc(goalTxt).replace(/\n/g,"<br>")}</td></tr>`;
+   rowsHtml+=`<tr><td class="shade" data-cp="5"><b>교과역량</b></td><td colspan="2" class="left">${esc(compTxt)}</td></tr>`;
+   (curData.domains||[]).forEach(d=>{
+    const hasIdeas=d.ideas&&d.ideas.length>0;
+    rowsHtml+=`<tr>
+     <td class="shade" ${hasIdeas?'rowspan="2"':""} data-cp="5"><b>${esc(d.name)}</b></td>
+     <td class="shade" data-cp="5"><b>성취<br>기준</b></td>
+     <td class="left">${(d.stds||[]).map(st=>esc(st)).join("<br>")}</td>
+    </tr>`;
+    if(hasIdeas){
+     rowsHtml+=`<tr>
+      <td class="shade" data-cp="5"><b>핵심<br>아이<br>디어</b></td>
+      <td class="left">${d.ideas.map(id=>esc(id)).join("<br>")}</td>
+     </tr>`;
+    }
+   });
+  }else{
+   const domMap=s.name==="학교자율시간"
+    ?{"학교자율활동":[`[${grade}자율] ${gd.autonomy.title||"학교자율시간"} 활동에 주도적으로 참여하고 산출물을 공유한다.`]}
+    :(bandMap[s.name]||{});
+   const domEntries=Object.entries(domMap);
+   rowsHtml+=`<tr><td class="shade" data-cp="5"><b>목표</b></td><td colspan="2" class="left">${esc(s.name==="학교자율시간"?(gd.autonomy.desc||"학교 여건과 학생 흥미를 반영한 자율적 탐구·프로젝트 역량을 기른다."):`2022 개정 ${s.name} 교육과정의 핵심 개념과 역량을 기른다.`)}</td></tr>`;
+   rowsHtml+=`<tr><td class="shade" data-cp="5"><b>교과역량</b></td><td colspan="2" class="left">◦【교과역량】${esc(s.competency||"핵심역량 함양")}</td></tr>`;
+   rowsHtml+=domEntries.map(([dom,stds])=>`<tr>
+     <td class="shade" data-cp="5"><b>${esc(dom)}</b></td>
+     <td class="shade" data-cp="5"><b>성취<br>기준</b></td>
+     <td class="left">${stds.map(st=>esc(st)).join("<br>")}</td>
+    </tr>`).join("");
+  }
+  return `<div class="subj-banner${si?" page-break":""}" data-subj-name="${esc(spacedName)}" data-subj-band="${esc(bandLbl)}">${esc(spacedName)} ${esc(bandLbl)}</div>
+   <table data-cols="9,6,85"><tbody>${rowsHtml}</tbody></table>`;
  }).join("");
 }
 
@@ -490,7 +509,6 @@ function buildSafetyAndTopicsDetailHtml(cls){
  const ev=evaluateGrade(String(cls.grade));
  const allP=[...(curClassSem(cls,1).progress||[]).map(p=>({...p,sem:1})),...(curClassSem(cls,2).progress||[]).map(p=>({...p,sem:2}))].filter(p=>!p.excess);
 
- // ▣ 학교 안전교육 계획 (7대 표준안 51차시)
  const safRows=[];
  SAFETY_7_DOMAINS.forEach(dom=>{
   const list=allP.filter(p=>p.safetyId===dom.id);
@@ -511,21 +529,20 @@ function buildSafetyAndTopicsDetailHtml(cls){
  allP.filter(p=>p.safetyId).forEach(p=>{const k=p.subject.slice(0,1);safSubjCnt[k]=(safSubjCnt[k]||0)+1;});
  const safSubjSummary=Object.entries(safSubjCnt).map(([k,v])=>`${k}(${v})`).join(", ");
 
- // ▣ 각 범교과 주제별 개별 계획표
  const topicTables=(gd.topics||[]).map(t=>{
   const list=allP.filter(p=>(p.tags||[]).includes(t.name));
   const subCnt={};
   list.forEach(p=>{const k=p.subject.slice(0,1);subCnt[k]=(subCnt[k]||0)+1;});
   const subTxt=Object.entries(subCnt).map(([k,v])=>`${k}(${v})`).join(", ");
   return `<h4>▣ ${esc(t.name)} 계획</h4>
-   <table class="compact"><thead><tr><th>시기</th><th>과목</th><th>단원</th><th>학습 내용</th><th>쪽</th><th>차시</th></tr></thead><tbody>
+   <table class="compact" data-cols="10,8,22,42,9,9"><thead><tr><th>시기</th><th>과목</th><th>단원</th><th>학습 내용</th><th>쪽</th><th>차시</th></tr></thead><tbody>
    ${list.map((p,i)=>`<tr><td>${p.sem}학기</td><td>${esc(p.subject)}</td><td class="left">${esc(p.unit||"-")}</td><td class="left">${esc(p.title||"-")}</td><td>${esc(p.pages||"-")}</td><td>${i+1}/${list.length}</td></tr>`).join("")||'<tr><td colspan="6">배정된 차시가 없습니다.</td></tr>'}
    <tr class="sum-row"><td colspan="6">◆ 총 시수: ${list.length}시간 (기준 ${t.req}시간)${subTxt?`   ▶ 과목별 시수: ${subTxt}`:""}</td></tr>
    </tbody></table>`;
  }).join("");
 
  return `<h4>▣ 학교 안전교육 계획(학교 안전교육 7대 표준안)</h4>
-  <table class="compact"><thead><tr><th>영역</th><th>중분류</th><th>과목</th><th>단원</th><th>학습 내용</th><th>쪽수</th><th>일시</th></tr></thead><tbody>
+  <table class="compact" data-cols="11,12,8,18,28,8,15"><thead><tr><th>영역</th><th>중분류</th><th>과목</th><th>단원</th><th>학습 내용</th><th>쪽수</th><th>일시</th></tr></thead><tbody>
   ${safRows.join("")}
   <tr class="sum-row"><td colspan="7">◆ 합계: ${ev.safety.totalActual}시간 (법정 기준 51시간)${safSubjSummary?`   ${safSubjSummary}`:""}</td></tr>
   </tbody></table>
@@ -548,7 +565,9 @@ function buildReorgProjectTableHtml(grade,cls){
   });
   const entries=[...bySubj.entries()];
   if(!entries.length){
-   rows.push(`<tr><td>${idx+1}</td><td class="left"><b>${esc(pr.title)}</b></td><td>${esc(pr.term||"1학기")}</td><td>교과 통합</td><td>재구성 단원</td><td>${pr.target}</td><td>${pr.target}</td><td>${esc(pr.competency||"핵심역량")}</td></tr>`);
+   const uList=(typeof REAL_UNITS_BY_GRADE!=="undefined"&&REAL_UNITS_BY_GRADE[grade]&&REAL_UNITS_BY_GRADE[grade]["1"])||{};
+   const uKor=(uList["국어"]&&uList["국어"][0]&&uList["국어"][0].u)||"교과 핵심 단원";
+   rows.push(`<tr><td>${idx+1}</td><td class="left"><b>${esc(pr.title)}</b></td><td>${esc(pr.term||"1학기")}</td><td>국어·통합</td><td class="left">${esc(uKor)}</td><td>${pr.target}</td><td><b>${pr.target}</b></td><td>${esc(pr.competency||"핵심역량")}</td></tr>`);
    return;
   }
   const totCnt=items.length;
@@ -560,7 +579,7 @@ function buildReorgProjectTableHtml(grade,cls){
    </tr>`);
   });
  });
- return `<table><thead><tr><th>순</th><th>주제</th><th>학습시기</th><th>관련 교과</th><th>관련 단원</th><th colspan="2">관련 차시</th><th>핵심역량</th></tr></thead><tbody>
+ return `<table data-cols="5,22,10,9,24,7,7,16"><thead><tr><th>순</th><th>주제</th><th>학습시기</th><th>관련 교과</th><th>관련 단원</th><th colspan="2">관련 차시</th><th>핵심역량</th></tr></thead><tbody>
   ${rows.join("")||'<tr><td colspan="8">등록된 교육과정 재구성 프로젝트가 없습니다.</td></tr>'}
  </tbody></table>
  <p>※ 세부 내용은 별도계획에 의함</p>`;
@@ -607,7 +626,7 @@ function docCurriculum5ChHtml(grade){
   const acts=(gd.creative.activities||[]).filter(a=>+a.sem===sem);
   let cum=0;
   return `<h4>${sc.year}학년도 ${sem}학기</h4>
-   <table class="compact"><thead><tr><th>월</th><th>학습주제</th><th>활동 내용</th><th>영역</th><th>실시</th><th>누계</th><th>비고</th></tr></thead><tbody>
+   <table class="compact" data-cols="7,24,33,12,6,6,12"><thead><tr><th>월</th><th>학습주제</th><th>활동 내용</th><th>영역</th><th>실시</th><th>누계</th><th>비고</th></tr></thead><tbody>
    ${acts.map(a=>{
     cum+=+a.hours||0;
     const dObj=CREATIVE_DOMAINS.find(x=>x.id===a.domain);
@@ -622,8 +641,8 @@ function docCurriculum5ChHtml(grade){
  const stuAna=anaList.filter(a=>String(a.cat||"").startsWith("학생"));
  const othAna=anaList.filter(a=>!String(a.cat||"").startsWith("학생"));
  const anaRows=[
-  ...stuAna.map((a,i)=>`<tr>${i===0?`<td class="shade" rowspan="${stuAna.length}"><b>학생</b></td>`:""}<td class="shade"><b>${esc(a.cat.replace(/^학생\(|\)$/g,"")||"실태")}</b></td><td class="left">◇ ${esc(a.status)}</td><td class="left">▶ ${esc(a.implication)}</td></tr>`),
-  ...othAna.map(a=>`<tr><td class="shade" colspan="2"><b>${esc(a.cat)}</b></td><td class="left">◇ ${esc(a.status)}</td><td class="left">▶ ${esc(a.implication)}</td></tr>`)
+  ...stuAna.map((a,i)=>`<tr>${i===0?`<td class="shade" rowspan="${stuAna.length}" data-cp="5"><b>학생</b></td>`:""}<td class="shade" data-cp="5"><b>${esc(a.cat.replace(/^학생\(|\)$/g,"")||"실태")}</b></td><td class="left">◇ ${esc(a.status)}</td><td class="left">▶ ${esc(a.implication)}</td></tr>`),
+  ...othAna.map(a=>`<tr><td class="shade" colspan="2" data-cp="5"><b>${esc(a.cat)}</b></td><td class="left">◇ ${esc(a.status)}</td><td class="left">▶ ${esc(a.implication)}</td></tr>`)
  ].join("")||'<tr><td colspan="4">입력된 실태 분석이 없습니다.</td></tr>';
 
  const goals=(doc.goals||[]).filter(Boolean);
@@ -632,81 +651,117 @@ function docCurriculum5ChHtml(grade){
  const totalStu=(+doc.boyCount||0)+(+doc.girlCount||0);
  const subjOnlyList=gd.subjects.filter(s=>s.name!=="창체"&&s.name!=="학교자율시간").map(s=>s.name);
  const weekSum=gd.periods.reduce((a,b)=>a+b,0);
+ const schShort=(sc.name||"학교").replace(/초등학교$/,"");
+ const tocRow=(title,isMaj)=>`<p class="${isMaj?"bold":""}">${isMaj?esc(title):"   "+esc(title)}  ${"·".repeat(Math.max(8,46-title.length))}</p>`;
 
  return `
-  <!-- 표지 -->
-  <p class="center bold">${sc.year}학년도</p>
-  <p class="center bold">${esc(sc.coverSlogan||"즐겁게 배우고 바르게 성장하는 학생")}</p>
+  <!-- 표지 (참조 PDF 1쪽 동일 구조) -->
+  <table class="borderless" data-cols="22,78"><tbody>
+   <tr><td data-bf="10" data-cp="11"><b>${sc.year}학년도</b></td><td data-bf="20" class="right" data-cp="13">미래를 배운다 함께 성장한다</td></tr>
+  </tbody></table>
+  <div class="spacer" data-lines="3"></div>
+  <table class="borderless" data-cols="33,34,33"><tbody>
+   <tr><td data-bf="11"> </td><td data-bf="12"> </td><td data-bf="13"> </td></tr>
+  </tbody></table>
+  <p class="center cover-sub">${esc(sc.coverSlogan||"즐겁게 배우고 바르게 성장하는 학생")}</p>
   <h1>${grade}학년 교육과정</h1>
+  <table class="borderless" data-cols="33,34,33"><tbody>
+   <tr><td data-bf="11"> </td><td data-bf="12"> </td><td data-bf="13"> </td></tr>
+  </tbody></table>
+  <div class="spacer" data-lines="14"></div>
+  <p class="center cover-school">${esc((sc.name||"대구경운초등학교").split("").join(" "))}</p>
   <p class="center">(${sc.year}학년도 ${grade}학년 교육과정 편성·운영 계획)</p>
-  <p class="center bold">${esc(sc.name||"초등학교")}</p>
 
-  <!-- 차 례 -->
+  <!-- 차 례 (참조 PDF 2쪽 동일 구조) -->
   <div class="toc-banner page-break">차   례</div>
-  <p class="bold">Ⅰ. 학년교육과정의 기저</p>
-  <p>   1. ${esc(sc.officeName||"시·도 및 지역교육청 교육의 방향")}</p>
-  <p>   2. ${esc((sc.name||"학교").replace(/초등학교$/,""))} 교육의 방향</p>
-  <p>   3. 학년 실태 분석</p>
-  <p class="bold">Ⅱ. 학년·학급 경영</p>
-  <p>   1. 학년 교육 목표</p>
-  <p>   2. 학년 경영 중점</p>
-  <p>   3. 학년 교육 특색</p>
-  <p>   4. 학년 경영 조직 및 지도 중점</p>
-  <p class="bold">Ⅲ. 학년교육과정 편제와 시간 운영 계획</p>
-  <p>   1. 편제와 시간 배당</p>
-  <p>   2. 연간 시간 운영 계획</p>
-  <p>   3. 교육과정 연간지도 계획</p>
-  <p>   4. 교육과정 자율화 계획</p>
-  <p class="bold">Ⅳ. 교육과정 운영</p>
-  <p>   1. 교과 운영 계획</p>
-  <p>   2. 창의적 체험활동 운영 계획</p>
-  <p>   3. 범교과학습 지도 계획</p>
-  <p>   4. 현장체험학습 운영 계획</p>
-  <p>   5. 교육과정 재구성 계획</p>
-  <p class="bold">Ⅴ. 역량기반 과정중심 평가</p>
-  <p>   1. 교과 평가</p>
-  <p>   2. 창의적 체험활동 평가</p>
-  <p>   3. 행동특성 및 종합의견</p>
+  <div class="spacer" data-lines="1"></div>
+  ${tocRow("Ⅰ. 학년교육과정의 기저",true)}
+  ${tocRow(`1. ${sc.officeName||"대구·서부 교육의 방향"}`,false)}
+  ${tocRow(`2. ${schShort} 교육의 방향`,false)}
+  ${tocRow("3. 학년 실태 분석",false)}
+  <div class="spacer" data-lines="1"></div>
+  ${tocRow("Ⅱ. 학년·학급 경영",true)}
+  ${tocRow("1. 학년 교육 목표",false)}
+  ${tocRow("2. 학년 경영 중점",false)}
+  ${tocRow("3. 학년 교육 특색",false)}
+  ${tocRow("4. 학년 경영 조직 및 지도 중점",false)}
+  <div class="spacer" data-lines="1"></div>
+  ${tocRow("Ⅲ. 학년교육과정 편제와 시간 운영 계획",true)}
+  ${tocRow("1. 편제와 시간 배당",false)}
+  ${tocRow("2. 연간 시간 운영 계획",false)}
+  ${tocRow("3. 교육과정 연간지도 계획",false)}
+  ${tocRow("4. 교육과정 자율화 계획",false)}
+  <div class="spacer" data-lines="1"></div>
+  ${tocRow("Ⅳ. 교육과정 운영",true)}
+  ${tocRow("1. 교과 운영 계획",false)}
+  ${tocRow("2. 창의적 체험활동 운영 계획",false)}
+  ${tocRow("3. 범교과학습 지도 계획",false)}
+  ${tocRow("4. 현장체험학습 운영 계획",false)}
+  ${tocRow("5. 교육과정 재구성 계획",false)}
+  <div class="spacer" data-lines="1"></div>
+  ${tocRow("Ⅴ. 역량기반 과정중심 평가",true)}
+  ${tocRow("1. 교과 평가",false)}
+  ${tocRow("2. 창의적 체험활동 평가",false)}
+  ${tocRow("3. 행동특성 및 종합의견",false)}
 
   <!-- Ⅰ장 -->
   <h2 class="page-break">Ⅰ. 학년교육과정의 기저</h2>
-  <h3>1. ${esc(sc.officeName||"시·도 및 지역교육청 교육의 방향")}</h3>
-  <table><tbody>
-   <tr><td class="shade"><b>교육 비전</b></td><td class="left">미래를 배운다 함께 성장한다 — 삶을 주도하며 미래를 만들어가는 사람</td></tr>
-   <tr><td class="shade"><b>역점추진과제</b></td><td class="left">${esc(sc.officeTasks||"배움의 본질에 충실한 깊이 있는 탐구중심 학생주도수업 / 문화예술·인성교육")}</td></tr>
+  <h3>1. ${esc(sc.officeName||"대구·서부 교육의 방향")}</h3>
+  <table data-cols="100"><tbody>
+   <tr><td data-bf="18" data-cp="9">미래를 배운다 함께 성장한다<br>삶을 주도하며 미래를 만들어가는 사람</td></tr>
+   <tr><td class="left" data-bf="2">· 따뜻한 마음을 키워 올바른 인성을 기르겠습니다<br>· 학습역량을 높여 모두의 성장을 돕겠습니다<br>· 더 넓고 두터운 지원으로 모두의 가능성을 열겠습니다<br>· 학교의 안전을 채워 건강한 성장을 지원하겠습니다<br>· 교육공동체가 힘을 모아 배움의 장을 넓히겠습니다</td></tr>
+  </tbody></table>
+  <table data-cols="18,82"><tbody>
+   <tr><td data-bf="10" data-cp="11"><b>역점추진과제</b></td><td class="left" data-bf="2">${esc(sc.officeTasks||"· (시교육청) 배움의 본질에 충실한 깊이 있는 탐구중심 학생주도수업\n· (서부) 전통이 살아있는 문화예술교육").replace(/\s*\/\s*/g,"\n· ")}</td></tr>
   </tbody></table>
 
-  <h3 class="page-break">2. ${esc((sc.name||"학교").replace(/초등학교$/,""))} 교육의 방향</h3>
-  <table><tbody>
-   <tr><td class="shade"><b>교육비전</b></td><td colspan="4"><b>${esc(sc.vision||"")}</b></td></tr>
-   <tr><td class="shade"><b>학습자상</b></td><td colspan="4">${esc(sc.learner||"꿈을 키우며 배려와 창의로 세상을 밝히는 학생")}</td></tr>
-   <tr><td class="shade"><b>교육목표</b></td>${(sc.pillars||["","","",""]).slice(0,4).map(p=>`<td><b>${esc(p)}</b></td>`).join("")}</tr>
-   <tr><td class="shade"><b>미래역량</b></td><td>【협력적 소통 역량】<br>· 관계존중·인성교육<br>· 독서인문교육</td><td>【창의적 사고 역량】<br>· 기초·기본 교육<br>· 교육과정-수업-평가-기록 일체화</td><td>【자기관리 역량】<br>· 체험 중심 진로교육<br>· 1인 1예술·마음교육</td><td>【공동체 역량】<br>· 생활체육·건강교육<br>· 365 안전한 배움터</td></tr>
-   <tr><td class="shade"><b>학교특색</b></td><td colspan="4" class="left">${esc(sc.schoolFeatures||"인성과 실력을 겸비한 창의·협력 학교 특색 교육")}</td></tr>
-   <tr><td class="shade"><b>교육중점</b></td><td colspan="4" class="left">${esc(sc.schoolFocus||"사람답게 · 지혜롭게 · 당당하게 · 건강하게 · 다 함께 살아가는 힘 키우기")}</td></tr>
+  <h3 class="page-break">2. ${esc(schShort)} 교육의 방향</h3>
+  <table data-cols="12,22,22,22,22"><tbody>
+   <tr><td data-bf="19" data-cp="5"><b>교육<br>비전</b></td><td colspan="4" data-bf="18" data-cp="10"><b>${esc(sc.vision||"")}</b></td></tr>
+   <tr><td data-bf="19" data-cp="5"><b>학습자상</b></td><td colspan="4" data-bf="18" data-cp="10"><b>${esc(sc.learner||"꿈을 키우며 배려와 창의로 세상을 밝히는 학생")}</b></td></tr>
+   <tr><td data-bf="19" data-cp="5"><b>교육<br>목표</b></td>
+    <td data-bf="14" data-cp="5"><b>${esc((sc.pillars||[])[0]||"바르게 행동하고\n따뜻한 학생")}</b></td>
+    <td data-bf="15" data-cp="5"><b>${esc((sc.pillars||[])[1]||"배움과 성장을\n주도하는 학생")}</b></td>
+    <td data-bf="16" data-cp="5"><b>${esc((sc.pillars||[])[2]||"소질을 찾아\n꿈을 키워가는 학생")}</b></td>
+    <td data-bf="17" data-cp="5"><b>${esc((sc.pillars||[])[3]||"몸과 마음이\n건강한 학생")}</b></td>
+   </tr>
+   <tr><td data-bf="19" rowspan="2" data-cp="5"><b>미래<br>역량</b></td>
+    <td data-bf="14" data-cp="5">바른 인성으로<br>상호 존중의<br>마음 기르기</td>
+    <td data-bf="15" data-cp="5">개념기반 탐구학습<br>실천으로<br>미래역량 기르기</td>
+    <td data-bf="16" data-cp="5">꿈과 끼를 키우는<br>교육활동으로<br>문화 지식인 기르기</td>
+    <td data-bf="17" data-cp="5">스포츠클럽 활성화로<br>행복한<br>생활체육인 기르기</td>
+   </tr>
+   <tr>
+    <td class="left">【협력적 소통 역량】<br>· 마음을 여는 관계존중 교육<br>· 나눔과 배려의 인성교육<br>· 따뜻한 독서인문교육<br>· 신뢰와 소통의 공동체 조성</td>
+    <td class="left">【창의적 사고 역량】<br>· 실력을 기르는 기초·기본 교육<br>· 교육과정-수업-평가-기록 일체화<br>· 미래사회 대비 창의융합교육<br>· 수업 중심 학교문화 조성</td>
+    <td class="left">【자기관리 역량】<br>· 체험 중심 진로교육 활성화<br>· 1인 1예술 심미적 소양 함양<br>· 잠재력을 꽃 피우는 맞춤형 교육<br>· 자아정체성·회복탄력성 마음교육</td>
+    <td class="left">【공동체 역량】<br>· 전교생이 즐기는 생활체육 교육<br>· 자기존중 건강·체험활동 전개<br>· 365 행복하고 안전한 배움터<br>· 스포츠클럽 평생체육 기반 다지기</td>
+   </tr>
+   <tr><td data-bf="19" data-cp="5"><b>학교<br>특색</b></td><td colspan="4" class="left" data-bf="5">${esc(sc.schoolFeatures||"UP① 인성과 실력을 겸비한 인재를 육성하는 『High Five 경운』\nUP② 배움의 빛을 따뜻하게 나누고 미래를 누리는 『온빛 경운교육』").replace(/\s*\/\s*/g,"\n")}</td></tr>
+   <tr><td data-bf="19" data-cp="5"><b>교육<br>중점</b></td><td colspan="4" class="left" data-bf="2">${esc(sc.schoolFocus||"사람답게 살아가는 힘 키우기 · 지혜롭게 생각하고 살아가는 힘 키우기\n당당하게 살아가는 힘 키우기 · 건강하게 살아가는 힘 키우기 · 다 함께 살아가는 힘 키우기")}</td></tr>
   </tbody></table>
 
   <h3 class="page-break">3. 학년 실태 분석</h3>
-  <table><thead><tr><th colspan="2">구분</th><th>실  태</th><th>시사점 및 교육과정 반영</th></tr></thead><tbody>
+  <table data-cols="9,10,41,40"><thead><tr><th colspan="2">구분</th><th>실  태</th><th>시사점 및 교육과정 반영</th></tr></thead><tbody>
    ${anaRows}
   </tbody></table>
 
-  <!-- Ⅱ장 -->
+  <!-- Ⅱ장 (참조 PDF 6쪽 동일 구조) -->
   <h2 class="page-break">Ⅱ. 학년·학급 경영</h2>
   <h3>1. 학년 교육 목표</h3>
   ${goals.map((g,i)=>`<p>${goalLabels[i]||String(i+1)}. ${esc(g)}</p>`).join("")||"<p>가. 학년 교육목표를 입력하세요.</p>"}
 
   <h3>2. 학년 경영 중점</h3>
   <div class="slogan-box">${esc(doc.slogan||`소통으로 공감하고 협력으로 문제를 해결하는 행복한 ${grade}학년`)}</div>
-  <table><thead><tr><th>영 역</th><th>경 영 중 점</th><th>실 천 내 용</th></tr></thead><tbody>
-   ${(doc.priorities||[]).map(p=>`<tr><td class="shade"><b>${esc(p.area)}</b></td><td class="left">${esc(p.focus)}</td><td class="left">${esc(p.action)}</td></tr>`).join("")}
+  <table data-cols="10,33,57"><thead><tr><th>영 역</th><th>경 영 중 점</th><th>실 천 내 용</th></tr></thead><tbody>
+   ${(doc.priorities||[]).map(p=>`<tr><td class="shade" data-cp="5"><b>${esc(p.area).replace(/\n/g,"<br>")}</b></td><td class="left">${esc(p.focus).replace(/\n/g,"<br>")}</td><td class="left">${esc(p.action).replace(/\n/g,"<br>")}</td></tr>`).join("")}
   </tbody></table>
 
   <h3>3. 학년 교육 특색</h3>
-  <div class="slogan-box">${specLines.length?specLines.map(l=>`⊙ ${esc(l)}`).join("\n"):"⊙ 학년 교육 특색을 입력하세요."}</div>
+  <div class="feature-box">${specLines.length?specLines.map(l=>`⊙ ${esc(l)}`).join("\n"):"⊙ 학년 교육 특색을 입력하세요."}</div>
 
   <h3>4. 학년 경영 조직 및 지도 중점</h3>
-  <table><thead><tr><th>학반</th><th>담 임</th><th>연구교과</th><th>학급 특색</th><th>학교업무</th><th>학년업무</th><th>동아리활동</th></tr></thead><tbody>
+  <table data-cols="6,9,13,38,13,10,11"><thead><tr><th>학반</th><th>담 임</th><th>연구교과</th><th>학급 특색</th><th>학교업무</th><th>학년업무</th><th>동아리활동</th></tr></thead><tbody>
    ${gClasses.map(c=>`<tr><td><b>${c.classNo}</b></td><td>${esc(c.teacher||"")}</td><td>${esc(c.researchSubject||"")}</td><td class="left">${esc(c.classFeature||"")}</td><td>${esc(c.schoolDuty||"")}</td><td>${esc(c.gradeDuty||"")}</td><td>${esc(c.clubName||"")}</td></tr>`).join("")}
   </tbody></table>
 
@@ -723,7 +778,7 @@ function docCurriculum5ChHtml(grade){
 
   <h4>나. 시간 배당</h4>
   <h4 class="center">◐ 교과별 연간 배당 기준 ◑</h4>
-  <table class="compact"><thead>
+  <table class="compact" data-cols="7,12,8,7,7,6,7,7,7,6,7,10,9"><thead>
    <tr><th rowspan="2" colspan="2">구분</th><th rowspan="2">기준시수</th><th colspan="4">${pair[0]}학년(${isSecond?sc.year-1:sc.year}학년도)</th><th colspan="4">${pair[1]}학년(${isSecond?sc.year:sc.year+1}학년도)</th><th rowspan="2">학년군 합계시수</th><th rowspan="2">학년군 증감</th></tr>
    <tr><th>기준</th><th>본교</th><th>증감</th><th>비율</th><th>기준</th><th>본교</th><th>증감</th><th>비율</th></tr>
   </thead><tbody>
@@ -732,7 +787,7 @@ function docCurriculum5ChHtml(grade){
   </tbody></table>
 
   <h4 class="center">◐ 평상기 및 탄력적 시정 운영기 운영 시간 ◑</h4>
-  <table><thead>
+  <table data-cols="16,29,9,27,9,10"><thead>
    <tr><th rowspan="2">구 분</th><th colspan="2">1 학 기</th><th colspan="2">2 학 기</th><th rowspan="2">계 (${w1+w2}주)</th></tr>
    <tr><th>기 간 (${sc.sem1Start} ~ ${sc.sem1End})</th><th>주수</th><th>기 간 (${sc.sem2Start} ~ ${sc.sem2End})</th><th>주수</th></tr>
   </thead><tbody>
@@ -741,7 +796,7 @@ function docCurriculum5ChHtml(grade){
   </tbody></table>
 
   <h4 class="center">◐ 주간 기준 수업 시수 ◑</h4>
-  <table><thead><tr><th>학년</th><th>월</th><th>화</th><th>수</th><th>목</th><th>금</th><th>계</th></tr></thead><tbody>
+  <table data-cols="22,13,13,13,13,13,13"><thead><tr><th>학년</th><th>월</th><th>화</th><th>수</th><th>목</th><th>금</th><th>계</th></tr></thead><tbody>
    <tr><td><b>${grade}학년</b></td>${gd.periods.map(p=>`<td>${p}</td>`).join("")}<td><b>${weekSum}</b></td></tr>
   </tbody></table>
 
@@ -757,15 +812,15 @@ function docCurriculum5ChHtml(grade){
 
   <h3 class="page-break">4. 교육과정 자율화 계획</h3>
   <h4>가. 실태 분석</h4>
-  <table><thead><tr><th>구 분</th><th>실태 분석 내용</th></tr></thead><tbody>
-   <tr><td class="shade"><b>학생 실태</b></td><td class="left">${totalStu?`- 남학생(${doc.boyCount||0}명), 여학생(${doc.girlCount||0}명), 총 ${totalStu}명\n`:""}${(stuAna.map(a=>"- "+a.status).join("\n"))||"- 학년 실태 분석 내용"}</td></tr>
-   <tr><td class="shade"><b>환경 실태</b></td><td class="left">${esc((anaList.find(a=>a.cat.includes("환경")||a.cat.includes("학부모"))||{status:"학교 교육에 대한 신뢰와 기대가 높음"}).status)}</td></tr>
-   <tr><td class="shade"><b>학력 실태</b></td><td class="left">${esc((anaList.find(a=>a.cat.includes("학습"))||{status:"탐구와 토론 중심의 협력적 배움 활동에서 높은 동기를 보임"}).status)}</td></tr>
+  <table data-cols="16,84"><thead><tr><th>구 분</th><th>실태 분석 내용</th></tr></thead><tbody>
+   <tr><td class="shade" data-cp="5"><b>학생 실태</b></td><td class="left">${totalStu?`- 남학생(${doc.boyCount||0}명), 여학생(${doc.girlCount||0}명), 총 ${totalStu}명<br>`:""}${(stuAna.map(a=>"- "+esc(a.status)).join("<br>"))||"- 학년 실태 분석 내용"}</td></tr>
+   <tr><td class="shade" data-cp="5"><b>환경 실태</b></td><td class="left">- ${esc((anaList.find(a=>a.cat.includes("환경")||a.cat.includes("학부모"))||{status:"학교 교육에 대한 신뢰와 기대가 높음"}).status)}</td></tr>
+   <tr><td class="shade" data-cp="5"><b>학력 실태</b></td><td class="left">- ${esc((anaList.find(a=>a.cat.includes("학습"))||{status:"탐구와 토론 중심의 협력적 배움 활동에서 높은 동기를 보임"}).status)}</td></tr>
   </tbody></table>
   <h4>나. 중점 영역 선정</h4>
   <p>1) 유 형 : 협력 프로젝트 및 학생주도 탐구 중심 교육${gd.autonomy&&gd.autonomy.enabled?` / 학교자율시간(${esc(gd.autonomy.title)} ${gd.autonomy.hours}시간)`:""}</p>
   <p>2) 운영단위 : 학년 단위 운영</p>
-  <table><thead><tr><th>과 목 · 영역</th><th>중점 운영 프로그램</th></tr></thead><tbody>
+  <table data-cols="24,76"><thead><tr><th>과 목 · 영역</th><th>중점 운영 프로그램</th></tr></thead><tbody>
    <tr><td><b>${gd.autonomy&&gd.autonomy.enabled?esc(gd.autonomy.title):"교과 통합 프로젝트"}</b></td><td class="left">${gd.autonomy&&gd.autonomy.enabled?`• ${esc(gd.autonomy.desc||"")}`:`• ${esc(doc.slogan||"협력 프로젝트 중심 교육과정 재구성 운영")}`}</td></tr>
   </tbody></table>
   <h4>다. 시수 운영</h4>
@@ -791,22 +846,22 @@ function docCurriculum5ChHtml(grade){
   <p>3) 동아리활동은 학생들이 동아리를 선택하고 동아리에 참여하여 활동의 즐거움을 느끼고, 학생의 발달 단계를 고려하여 봉사의 의미를 깨닫는 학습 활동에 중점을 둔다.</p>
   <p>4) 진로 활동은 긍정적 자아 개념 형성, 일의 중요성 이해를 위한 진로 체험, 다양한 직업 세계의 탐색, 진로 기초소양 함양 등을 위한 활동을 계획하여 운영할 수 있다.</p>
   <h4>라. 영역별 내용 체계</h4>
-  <table><thead><tr><th>영역</th><th>활동</th><th>내용</th></tr></thead><tbody>
-   <tr><td class="shade" rowspan="2"><b>자율·자치활동</b></td><td>자율 활동</td><td class="left">주제 탐구 활동, 적응 및 개척 활동, 프로젝트형 봉사활동</td></tr>
+  <table data-cols="14,22,64"><thead><tr><th>영역</th><th>활동</th><th>내용</th></tr></thead><tbody>
+   <tr><td class="shade" rowspan="2" data-cp="5"><b>자율·자치<br>활동</b></td><td>자율 활동</td><td class="left">주제 탐구 활동, 적응 및 개척 활동, 프로젝트형 봉사활동</td></tr>
    <tr><td>자치 활동</td><td class="left">기본생활습관 형성 활동, 관계 형성 및 소통 활동, 공동체 자치활동</td></tr>
-   <tr><td class="shade" rowspan="2"><b>동아리활동</b></td><td>학술·문화 및 여가 활동</td><td class="left">학술 동아리, 예술 동아리, 스포츠 동아리, 놀이 동아리</td></tr>
+   <tr><td class="shade" rowspan="2" data-cp="5"><b>동아리<br>활동</b></td><td>학술·문화 및 여가 활동</td><td class="left">학술 동아리, 예술 동아리, 스포츠 동아리, 놀이 동아리</td></tr>
    <tr><td>봉사활동</td><td class="left">교내 봉사활동, 지역사회 봉사활동, 청소년 단체 활동</td></tr>
-   <tr><td class="shade" rowspan="2"><b>진로활동</b></td><td>진로 탐색 활동</td><td class="left">자아탐색 활동, 진로이해 활동, 직업이해 활동, 정보탐색 활동</td></tr>
+   <tr><td class="shade" rowspan="2" data-cp="5"><b>진로<br>활동</b></td><td>진로 탐색 활동</td><td class="left">자아탐색 활동, 진로이해 활동, 직업이해 활동, 정보탐색 활동</td></tr>
    <tr><td>진로 설계 및 실천 활동</td><td class="left">진로 준비 활동, 진로 계획 활동, 진로 체험 활동</td></tr>
   </tbody></table>
 
   <h4 class="page-break">마. 편제와 시간 배당</h4>
-  <table><thead><tr><th>영역</th><th>세부 영역</th><th>1학기</th><th>2학기</th><th>총계</th></tr></thead><tbody>
+  <table data-cols="16,48,12,12,12"><thead><tr><th>영역</th><th>세부 영역</th><th>1학기</th><th>2학기</th><th>총계</th></tr></thead><tbody>
    ${crDoms.map(d=>`<tr><td><b>${esc(d.name)}</b></td><td class="left">${esc(d.detail||"")}</td><td>${d.sem1}</td><td>${d.sem2}</td><td><b>${(+d.sem1||0)+(+d.sem2||0)}</b></td></tr>`).join("")}
    <tr class="sum-row"><td colspan="2">${grade}학년 시간 배당</td><td>${crS1}</td><td>${crS2}</td><td>${crS1+crS2}</td></tr>
   </tbody></table>
   <h4 class="center">◐ 영역별 세부 활동내용 ◑</h4>
-  <table><thead><tr><th>영역</th><th>세부영역</th><th>활동 내용</th><th>비고</th></tr></thead><tbody>
+  <table data-cols="14,16,58,12"><thead><tr><th>영역</th><th>세부영역</th><th>활동 내용</th><th>비고</th></tr></thead><tbody>
    ${crDoms.map(d=>`<tr><td><b>${esc(d.name)}<br>(${(+d.sem1||0)+(+d.sem2||0)})</b></td><td>${esc(d.name)}</td><td class="left">${esc(d.detail||"")}</td><td></td></tr>`).join("")}
    <tr class="sum-row"><td colspan="2">시수 합계</td><td colspan="2">${crS1+crS2}시간</td></tr>
   </tbody></table>
@@ -820,8 +875,8 @@ function docCurriculum5ChHtml(grade){
   ${buildSafetyAndTopicsDetailHtml(repCls)}
 
   <h3 class="page-break">4. 현장체험학습 운영 계획</h3>
-  <table><thead><tr><th>횟수</th><th>학습 날짜</th><th>장소</th><th>학습주제</th><th>시수운영 계획</th><th>이동 방법</th><th>버스 대수</th></tr></thead><tbody>
-   ${(doc.fieldTrips||[]).map((f,i)=>`<tr><td>${i+1}회</td><td>${esc(f.date)}</td><td>${esc(f.place)}</td><td class="left">${esc(f.theme)}</td><td>${esc(f.hours)}</td><td>${esc(f.transport)}</td><td>${esc(f.buses)}</td></tr>`).join("")||'<tr><td colspan="7">등록된 현장체험학습이 없습니다.</td></tr>'}
+  <table data-cols="7,13,13,27,18,10,12"><thead><tr><th>횟수</th><th>학습 날짜</th><th>장소</th><th>학습주제</th><th>시수운영 계획</th><th>이동 방법</th><th>버스 대수</th></tr></thead><tbody>
+   ${(doc.fieldTrips||[]).map((f,i)=>`<tr><td>${i+1}회</td><td>${esc(f.date)}</td><td>${esc(f.place)}</td><td class="left">${esc(f.theme).replace(/\n/g,"<br>")}</td><td>${esc(f.hours).replace(/\n/g,"<br>")}</td><td>${esc(f.transport)}</td><td>${esc(f.buses)}</td></tr>`).join("")||'<tr><td colspan="7">등록된 현장체험학습이 없습니다.</td></tr>'}
   </tbody></table>
 
   <h3>5. 교육과정 재구성 계획</h3>
@@ -842,13 +897,13 @@ function docCurriculum5ChHtml(grade){
   <p>8) 평가 자료는 수합 보관하고, 학기 초 학교알리미 및 가정통신문을 통해 항시 공개한다.</p>
 
   <h4>나. 평가의 실제</h4>
-  <table><thead><tr><th>평가 내용</th><th>대 상</th><th>시 기</th><th>평가 방법</th></tr></thead><tbody>
+  <table data-cols="15,10,10,65"><thead><tr><th>평가 내용</th><th>대 상</th><th>시 기</th><th>평가 방법</th></tr></thead><tbody>
    <tr><td><b>수시평가</b></td><td>전 학년</td><td>연중</td><td class="left">· 시간마다 필요시에 실시하고 결손 학습 보완을 하여 학습 능력 신장을 위한 개별 지도<br>· 교육의 질적 개선을 위한 교수·학습 과정에 투입<br>· 관찰, 체크리스트, 저널, 서·논술형 등 다양한 평가 방법을 활용<br>· 수업 중 진단평가, 수업 종료 시 형성평가, 단원 종료 시 총괄평가 등으로 실시</td></tr>
-   <tr><td><b>과정중심 수행평가</b></td><td>전 학년</td><td>연중</td><td class="left">· 서술(주관식), 논술, 구술, 토론, 실기, 실험, 실습, 면접, 관찰, 연구보고서, 포트폴리오 등 다양한 수행평가 방법 활용<br>· 학년별로 수행평가 기준안(상·중·하)을 작성하여 평가<br>· 사전 예고제로 충분한 안내 및 준비 시간 확보</td></tr>
+   <tr><td><b>과정중심<br>수행평가</b></td><td>전 학년</td><td>연중</td><td class="left">· 서술(주관식), 논술, 구술, 토론, 실기, 실험, 실습, 면접, 관찰, 연구보고서, 포트폴리오 등 다양한 수행평가 방법 활용<br>· 학년별로 수행평가 기준안(상·중·하)을 작성하여 평가<br>· 사전 예고제로 충분한 안내 및 준비 시간 확보</td></tr>
   </tbody></table>
 
   <h4>다. 교과 영역별 과정중심 수행평가 계획 (상·중·하)</h4>
-  <table class="compact"><thead><tr><th>교과</th><th>학기</th><th>영역</th><th>단원(주제)</th><th>성취기준(2022 원문) · 평가요소</th><th>평가방법</th><th>시기</th><th>평가기준 (상·중·하)</th></tr></thead><tbody>
+  <table class="compact" data-cols="7,6,9,12,24,11,6,25"><thead><tr><th>교과</th><th>학기</th><th>영역</th><th>단원(주제)</th><th>성취기준(2022 원문) · 평가요소</th><th>평가방법</th><th>시기</th><th>평가기준 (상·중·하)</th></tr></thead><tbody>
    ${(doc.evaluations||[]).map(e=>{
     const lv=e.levels||{};
     const lvTxt=[lv.very?`[상] ${esc(lv.very)}`:"",lv.good?`[중] ${esc(lv.good)}`:"",lv.effort?`[하] ${esc(lv.effort)}`:""].filter(Boolean).join("<br>");
@@ -875,14 +930,14 @@ function docCurriculum5ChHtml(grade){
   <p>9) 학생 자신에 의한 평가, 학생 상호간의 평가를 고려하여 교사가 평가한다.</p>
 
   <h4>나. 평가 내용 및 방법</h4>
-  <table><thead><tr><th>영역</th><th>대상</th><th>평가 요소</th><th>평가 내용</th><th>평가 방법</th></tr></thead><tbody>
-   <tr><td><b>자율·자치활동</b></td><td rowspan="3">${grade}학년</td><td class="left">· 자율 활동<br>· 자치 활동</td><td class="left">· 생활 변화에의 적응 정도, 원만한 학교생활<br>· 민주적 의사 결정 정도, 협동심, 유대감<br>· 행사에의 자발적 참여도, 창의성</td><td rowspan="3">체크리스트,<br>관찰법,<br>활동기록,<br>보고서 등<br>평가영역에 따라<br>다양하게 활용</td></tr>
-   <tr><td><b>동아리활동</b></td><td class="left">· 학술·문화 및 여가 활동<br>· 봉사활동</td><td class="left">· 자발적 참여도, 창의성, 협동심<br>· 문화 예술적 정서 함양, 특기 적성 및 소질 계발<br>· 봉사 활동 실적 및 적극적 참여도</td></tr>
-   <tr><td><b>진로활동</b></td><td class="left">· 진로 탐색 활동<br>· 진로 설계 및 실천 활동</td><td class="left">· 소질과 적성 계발, 올바른 진로 계획 수립 정도<br>· 직업의 중요성 인식 정도, 자아존중감 형성 정도</td></tr>
+  <table data-cols="12,9,20,41,18"><thead><tr><th>영역</th><th>대상</th><th>평가 요소</th><th>평가 내용</th><th>평가 방법</th></tr></thead><tbody>
+   <tr><td><b>자율·자치<br>활동</b></td><td rowspan="3">${grade}학년</td><td class="left">· 자율 활동<br>· 자치 활동</td><td class="left">· 생활 변화에의 적응 정도, 원만한 학교생활<br>· 민주적 의사 결정 정도, 협동심, 유대감<br>· 행사에의 자발적 참여도, 창의성</td><td rowspan="3">체크리스트,<br>관찰법,<br>활동기록,<br>보고서 등<br>평가영역에 따라<br>다양하게 활용</td></tr>
+   <tr><td><b>동아리<br>활동</b></td><td class="left">· 학술·문화 및 여가 활동<br>· 봉사활동</td><td class="left">· 자발적 참여도, 창의성, 협동심<br>· 문화 예술적 정서 함양, 특기 적성 및 소질 계발<br>· 봉사 활동 실적 및 적극적 참여도</td></tr>
+   <tr><td><b>진로<br>활동</b></td><td class="left">· 진로 탐색 활동<br>· 진로 설계 및 실천 활동</td><td class="left">· 소질과 적성 계발, 올바른 진로 계획 수립 정도<br>· 직업의 중요성 인식 정도, 자아존중감 형성 정도</td></tr>
   </tbody></table>
 
   <h4>다. 평가 기준</h4>
-  <table><thead><tr><th>기 준</th><th>평가 내용</th></tr></thead><tbody>
+  <table data-cols="18,82"><thead><tr><th>기 준</th><th>평가 내용</th></tr></thead><tbody>
    <tr><td><b>참여도</b></td><td class="left">활동에 대한 흥미와 관심, 실천 활동에 대한 적극성, 자주성 등의 관점에서 평가</td></tr>
    <tr><td><b>협력도</b></td><td class="left">집단 활동 참여 정도, 실천 활동 협동성, 협력의 지속성 등의 관점에서 평가</td></tr>
    <tr><td><b>열성도</b></td><td class="left">활동에 대한 책임감, 실천에 있어서의 지속성, 능동성, 창의성 등의 관점에서 평가</td></tr>

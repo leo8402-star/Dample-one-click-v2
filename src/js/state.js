@@ -86,15 +86,62 @@ function buildSampleTimetable(grade,subjects,periods){
 }
 
 function generateProgressForSem(subjects,sem,grade,autoTag){
+ const gStr=String(grade||"4"), semStr=String(sem||1);
+ const realGradeUnits=(typeof REAL_UNITS_BY_GRADE!=="undefined"&&REAL_UNITS_BY_GRADE[gStr]&&REAL_UNITS_BY_GRADE[gStr][semStr])||{};
+ const realGradeLessons=(typeof REAL_LESSONS_BY_GRADE!=="undefined"&&REAL_LESSONS_BY_GRADE[gStr])||{};
  const out=[];
  let id=1;
  subjects.forEach(s=>{
   const plan=sem===1?(+s.plan1||0):(+s.plan2||0);
+  if(plan<=0)return;
+  const autoFallbackUnits=+grade>=5
+   ?[{u:"1. 디지털 사회와 데이터 이해",n:8},{u:"2. 슬기로운 AI·정보 활용",n:8},{u:"3. 온라인 협업 문제해결 프로젝트",n:8},{u:"4. 프로젝트 발표와 성찰",n:8}]
+   :[{u:"1. 우리 고장 생태 환경 탐색",n:7},{u:"2. 생활안전 지도 만들기",n:8},{u:"3. 마을 생태·안전 실천 프로젝트",n:8},{u:"4. 탐구 결과 공유와 성찰",n:6}];
+  const units=realGradeUnits[s.name]||(s.name==="학교자율시간"?autoFallbackUnits:[]);
+  const lessons=realGradeLessons[s.name]||[];
   const pool=SAMPLE_TITLES[s.name]||[s.name+" 핵심 개념 탐구",s.name+" 활동 및 적용"];
+
+  // 실제 교과서 단원별 차시 비율에 맞춰 plan 차시 전개
+  const expandedUnits=[];
+  if(units.length){
+   const totalRef=units.reduce((a,x)=>a+(x.n||1),0);
+   units.forEach(x=>{
+    const cnt=Math.max(1,Math.round((x.n||1)*plan/Math.max(1,totalRef)));
+    for(let k=0;k<cnt;k++)expandedUnits.push({u:x.u,subIdx:k+1});
+   });
+  }
+  const lessonByUnit={};
+  lessons.forEach(ls=>{
+   if(!lessonByUnit[ls.u])lessonByUnit[ls.u]=[];
+   lessonByUnit[ls.u].push(ls);
+  });
+  const unitLessonCursor={};
+
   for(let i=1;i<=plan;i++){
-   const unit=Math.floor((i-1)/Math.max(4,Math.ceil(plan/5)))+1;
-   const title=autoTag?`${unit}단원. ${pool[(i-1)%pool.length]} (${i}차시)`:"";
-   out.push({id:id++,subject:s.name,seq:i,unit:`${unit}단원`,pages:"",title,tags:[],safetyId:"",safetySub:"",excess:false});
+   const pick=expandedUnits[i-1]||expandedUnits[expandedUnits.length-1];
+   const unitName=pick?pick.u:`${Math.floor((i-1)/Math.max(4,Math.ceil(plan/5)))+1}단원`;
+   const subNo=pick?pick.subIdx:i;
+   let title="", pages="";
+   if(autoTag){
+    const uList=lessonByUnit[unitName];
+    if(uList&&uList.length){
+     const ci=unitLessonCursor[unitName]||0;
+     if(ci<uList.length){
+      title=uList[ci].t;
+      pages=uList[ci].p||"";
+      unitLessonCursor[unitName]=ci+1;
+     }
+    }
+    if(!title){
+     const anyLs=lessons[(i-1)%Math.max(1,lessons.length)];
+     if(anyLs&&lessons.length>=6&&i<=lessons.length){
+      title=anyLs.t;pages=anyLs.p||"";
+     }else{
+      title=`${unitName} (${subNo}차시) — ${pool[(i-1)%pool.length]}`;
+     }
+    }
+   }
+   out.push({id:id++,subject:s.name,seq:i,unit:unitName,pages,title,tags:[],safetyId:"",safetySub:"",excess:false});
   }
  });
  return out;
@@ -239,19 +286,33 @@ function createGradeObj(grade,isSample,schoolEvents,dayAdjustments,sem1Range,sem
     "존중과 공감으로 공동체의 평화에 기여하는 성숙한 민주 시민 의식을 함양한다."
    ]:["","","",""],
    priorities:isSample?[
-    {area:"교과",focus:"협력중심 프로젝트학습 활성화 · 자기주도적 학습 습관 형성",action:"① 교과 간 통합 설계를 통한 융합적 사고력 신장 ② 사회적 상호작용 중심의 협동적 탐구 문화 조성"},
-    {area:"창의적 체험활동",focus:"자율·자치 활동 · 동아리 활동 · 진로 활동",action:"① 학생 주도 학급 자치 문화 조성 ② 협력적 체험을 통한 소질 계발 ③ 미래 지향적 진로 설계 역량 강화"},
-    {area:"생활지도",focus:"존중과 공감의 회복적 생활교육 · 바른 언어·기본생활 습관 내면화",action:"① 관계 회복과 소통을 통한 평화 공동체 구현 ② 일상 실천을 통한 자율적 도덕성 및 인성 가치 내면화"}
+    {area:"교과",focus:"• 협력중심 프로젝트학습 활성화\n• 자기주도적 학습 습관 형성",action:"① 교과 간 통합 설계를 통한 융합적 사고력 신장\n② 사회적 상호작용 중심의 협동적 탐구 문화 조성"},
+    {area:"창의적\n체험활동",focus:"• 자율·자치 활동\n• 동아리 활동\n• 진로 활동",action:"① 학생 주도의 학급 자치 문화를 조성하여 성숙한 시민 의식의 기틀을 마련함\n② 타인과 소통하며 함께 만들어가는 체험 활동을 통해 소질을 계발함\n③ 자신의 강점과 가치관을 이해하여 미래 지향적 진로 설계 역량을 강화함"},
+    {area:"생활\n지도",focus:"• 존중과 공감의 회복적 생활교육을 통한 평화로운 교실 만들기\n• 바른 언어 습관 및 기본 생활 습관의 내면화",action:"① 관계의 회복과 소통을 통한 심리적 안전망 구축 및 평화 공동체 구현\n② 일상의 실천을 통한 자율적 도덕성 및 올바른 인성 가치 내면화"}
    ]:[],
    specialFeature:isSample?`협동 중심의 프로젝트 학습을 통한 소통과 협력의 공동체 가치 내면화\n공감과 배려의 회복적 생활교육을 통한 건강한 또래 관계 및 사회성 기르기`:"",
    fieldTrips:isSample?[
-    {seq:1,date:"2027-04-16",place:"병암서원",theme:"어린이 선비가 되어요 — 선비정신 알고 생활 예절 익히기",hours:"자2, 체2, 도2 (자율2)",transport:"버스",buses:"학급별 1대"},
-    {seq:2,date:"2027-05-13",place:"서구청소년수련관",theme:"생존수영 — 생존을 위한 수영의 기초 익히기",hours:"체10",transport:"버스",buses:"학년별 1대"}
+    {seq:1,date:"2027-05-07",place:"병암서원",theme:"어린이 선비가 되어요\n선비정신 알고 생활 예절 익히기",hours:"자2, 체2, 도2\n(자율2)",transport:"버스",buses:"학급별 1대"},
+    {seq:2,date:"2027-05-13~19",place:"서구청소년수련관",theme:"생존수영\n생존을 위한 수영의 기초 익히기",hours:"체10",transport:"버스",buses:"학년별 1대"}
    ]:[],
-   evaluations:isSample?subjects.filter(s=>s.name!=="창체"&&s.name!=="학교자율시간").slice(0,6).map(s=>({
-    subject:s.name,sem:"1학기",domain:"핵심 영역",unit:"1단원",standard:`[${gStr}학년 ${s.name}] 핵심 성취기준 도달 및 적용`,element:"• 핵심 개념 이해 및 수업 참여 과정",method:"서술·논술형·실기·관찰평가",timing:"4~6월",scale:"3",
-    levels:{very:"핵심 성취기준을 스스로 구체적이고 정확하게 수행하며 모범을 보임.",good:"핵심 내용을 이해하고 대체로 잘 수행함.",effort:"교사나 친구의 안내를 받아 기초 활동에 참여하려 노력함."}
-   })):[]
+   evaluations:isSample?subjects.filter(s=>s.name!=="창체"&&s.name!=="학교자율시간").slice(0,6).map(s=>{
+    const bMap=(typeof STANDARDS_DB_2022!=="undefined"&&STANDARDS_DB_2022[bandKeyOf(gStr)]&&STANDARDS_DB_2022[bandKeyOf(gStr)][s.name])||{};
+    const domName=Object.keys(bMap)[0]||"핵심 영역";
+    const stdTxt=(bMap[domName]&&bMap[domName][0])||`[${gStr}학년 ${s.name}] 핵심 성취기준 도달 및 적용`;
+    const uList=(typeof REAL_UNITS_BY_GRADE!=="undefined"&&REAL_UNITS_BY_GRADE[gStr]&&REAL_UNITS_BY_GRADE[gStr]["1"]&&REAL_UNITS_BY_GRADE[gStr]["1"][s.name])||[];
+    const uName=(uList[0]&&uList[0].u)||"1단원";
+    const core=stdTxt.replace(/\[[246][가-힣]{1,3}\d{2}-\d{2}\]\s*/g,"").replace(/\.$/,"").trim();
+    const shortCore=core.length>48?core.slice(0,48)+"…":core;
+    return {
+     subject:s.name,sem:"1학기",domain:domName,unit:uName,standard:stdTxt,
+     element:`• ${shortCore}`,method:"서술·논술형·관찰평가",timing:"4~6월",scale:"3",
+     levels:{
+      very:`${shortCore} 활동을 스스로 구체적이고 정확하게 수행하며 모범을 보임.`,
+      good:`${shortCore} 활동의 핵심 내용을 이해하고 대체로 잘 수행함.`,
+      effort:`교사나 친구의 안내를 받아 ${shortCore} 활동의 기초적인 부분에 참여하려 노력함.`
+     }
+    };
+   }):[]
   }
  };
 }
@@ -400,7 +461,7 @@ function sampleState(){
  }
 
  return {
-  version:21,
+  version:22,
   sample:true,
   school:{
    name:"대구경운초등학교",
@@ -451,7 +512,7 @@ function blankState(){
   });
  });
  return {
-  version:21,sample:false,
+  version:22,sample:false,
   school:{name:"",year:2027,coverSlogan:"",officeName:"시·도 및 지역교육청 교육의 방향",officeTasks:"",vision:"",learner:"",schoolFeatures:"",schoolFocus:"",pillars:["","","",""],sem1Start,sem1End,sem2Start,sem2End,events:[],dayAdjustments:[]},
   manual:{},grades,classes,teachers:[],rooms:[],
   ui:{grade:"4",classId:"c-4-1",semester:1},
@@ -625,12 +686,18 @@ function save(){
 }
 async function hydrateState(){
  const fromIdb=await idbGet();
- if(fromIdb&&fromIdb.grades&&fromIdb.classes){S=fromIdb;return;}
+ if(fromIdb&&fromIdb.grades&&fromIdb.classes){
+  if(fromIdb.sample&&(fromIdb.version||0)<22){S=sampleState();save();return;}
+  S=fromIdb;return;
+ }
  try{
   const raw=localStorage.getItem(STORE_KEY);
   if(raw){
    const parsed=JSON.parse(raw);
-   if(parsed&&parsed.grades&&parsed.classes){S=parsed;return;}
+   if(parsed&&parsed.grades&&parsed.classes){
+    if(parsed.sample&&(parsed.version||0)<22){S=sampleState();save();return;}
+    S=parsed;return;
+   }
   }
  }catch(e){}
  S=sampleState();
