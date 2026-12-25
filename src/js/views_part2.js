@@ -291,7 +291,7 @@ function renderManageTab(){
    </div>
   </div>
   <div class="notice info" style="margin:6px 0 12px;font-weight:600;font-size:13px">
-   <b>교육청 과정중심평가 필수 지침 적용:</b> ① 일제 지필평가 지양·정규 수업 내 수행평가(<b>과제형·숙제형 금지</b>) ② 점수·등급·석차 미산출(<b>4단계/3단계 성취수준 + 문장 서술형</b>) ③ 1~2학년 바·슬·즐 통합 기록 ④ 3~6학년 학교자율시간 평가 포함 ⑤ 생성형 AI 활용 사전 안내 및 결시자·전입생·이의신청 기준 자동 수록
+   <b>교육청 과정중심평가 필수 지침 적용:</b> ① 일제 지필평가 지양·정규 수업 내 수행평가(<b>과제형·숙제형 금지</b>) ② 점수·등급·석차 미산출(<b>상·중·하 3단계 성취수준 + 문장 서술형</b>) ③ 1~2학년 바·슬·즐 통합 기록 ④ 3~6학년 학교자율시간 평가 포함 ⑤ 생성형 AI 활용 사전 안내 및 결시자·전입생·이의신청 기준 자동 수록
   </div>
 
   ${(()=>{
@@ -311,7 +311,6 @@ function renderManageTab(){
     .filter(p=>!p.excess&&p.subject===evalBuilder.subject&&p.unit).map(p=>p.unit))];
    const allUnits=[...new Set([...dbUnits,...progUnits])];
    const months=["3월","4월","5월","6월","7월","9월","10월","11월","12월"];
-   const is3=(evalBuilder.scale==="3");
 
    return `
    <div style="margin-bottom:10px">
@@ -355,12 +354,11 @@ function renderManageTab(){
      </div>
     </div>
     <div>
-     <div class="small" style="font-weight:800;margin-bottom:4px">⑥ 학기 · 시기 · 성취수준 단계 선택</div>
+     <div class="small" style="font-weight:800;margin-bottom:4px">⑥ 학기 · 평가 시기 선택 (성취수준: 1~6학년 공통 상/중/하)</div>
      <div class="inline-row" style="gap:4px;margin-bottom:5px">
       <button type="button" class="btn sm ${evalBuilder.sem==="1학기"?"navy":"sub"}" data-eb-sem="1학기">1학기</button>
       <button type="button" class="btn sm ${evalBuilder.sem==="2학기"?"navy":"sub"}" data-eb-sem="2학기">2학기</button>
-      <button type="button" class="btn sm ${is3?"good":"sub"}" data-eb-scale="3">3단계(매우잘함·잘함·노력요함 · 기본)</button>
-      <button type="button" class="btn sm ${!is3?"good":"sub"}" data-eb-scale="4">4단계(보통 포함)</button>
+      <span class="pill ok">성취수준: 상 / 중 / 하</span>
      </div>
      <div class="inline-row" style="gap:4px">
       ${months.map(mo=>`<button type="button" class="btn sm ${evalBuilder.timing===mo?"":"sub"}" style="min-height:26px;font-size:12px;padding:2px 7px" data-eb-timing="${mo}">${mo}</button>`).join("")}
@@ -370,7 +368,7 @@ function renderManageTab(){
 
    <div style="background:#fff;border:1px solid var(--line);border-radius:10px;padding:10px 12px;margin-bottom:12px">
     <div class="flex-between" style="margin-bottom:8px">
-     <b class="small" style="color:var(--navy-d)">⑦ 평가요소 및 성취수준(${is3?"3단계":"4단계"} 평가기준) — 공시 표준 필수 항목</b>
+     <b class="small" style="color:var(--navy-d)">⑦ 평가요소 및 성취수준 (상 · 중 · 하 평가기준) — 공시 표준 필수 항목</b>
      <div class="inline-row" style="gap:5px">
       <button type="button" class="btn sm sub" id="ebAutoRubricBtn">원문 기반 자동 채우기 (오프라인)</button>
       <button type="button" class="btn sm navy" id="ebAiRubricBtn" ${geminiBusy?"disabled":""}>${geminiBusy?"생성 중…":"원문 기반 AI 다듬기"}</button>
@@ -378,11 +376,10 @@ function renderManageTab(){
     </div>
     <label style="margin-top:0">평가요소</label>
     <input id="ebElementInp" value="${esc(evalBuilder.element||"")}" placeholder="예: • 토론 절차·규칙 준수  • 타당한 이유와 근거 제시" style="min-height:34px;margin-bottom:6px">
-    <div class="grid2" style="gap:8px">
-     <div><label style="margin:2px 0">매우 잘함</label><input id="ebLvVery" value="${esc(evalBuilder.levels.very||"")}" placeholder="매우 잘함 도달 기준" style="min-height:32px;font-size:13px"></div>
-     <div><label style="margin:2px 0">잘함</label><input id="ebLvGood" value="${esc(evalBuilder.levels.good||"")}" placeholder="잘함 도달 기준" style="min-height:32px;font-size:13px"></div>
-     ${!is3?`<div><label style="margin:2px 0">보통</label><input id="ebLvNormal" value="${esc(evalBuilder.levels.normal||"")}" placeholder="보통 도달 기준" style="min-height:32px;font-size:13px"></div>`:""}
-     <div><label style="margin:2px 0">노력 요함</label><input id="ebLvEffort" value="${esc(evalBuilder.levels.effort||"")}" placeholder="노력 요함 도달 기준" style="min-height:32px;font-size:13px"></div>
+    <div class="grid3" style="gap:8px">
+     <div><label style="margin:2px 0">상</label><input id="ebLvVery" value="${esc(evalBuilder.levels.very||"")}" placeholder="상 도달 기준" style="min-height:32px;font-size:13px"></div>
+     <div><label style="margin:2px 0">중</label><input id="ebLvGood" value="${esc(evalBuilder.levels.good||"")}" placeholder="중 도달 기준" style="min-height:32px;font-size:13px"></div>
+     <div><label style="margin:2px 0">하</label><input id="ebLvEffort" value="${esc(evalBuilder.levels.effort||"")}" placeholder="하 도달 기준" style="min-height:32px;font-size:13px"></div>
     </div>
     <div style="margin-top:10px;text-align:right">
      <button type="button" class="btn" id="ebAddBtn">+ 선택한 영역·단원 과정중심 수행평가 추가</button>
@@ -392,15 +389,14 @@ function renderManageTab(){
 
   <h3 style="margin-top:14px">${g}학년 영역별 과정중심 수행평가 계획 목록 (${(doc.evaluations||[]).length}건)</h3>
   <div class="tbl-wrap"><table>
-   <thead><tr><th>교과</th><th>학기</th><th>영역</th><th>단원</th><th>성취기준(2022 원문) · 평가요소</th><th>평가방법</th><th>시기</th><th>평가기준 (성취수준)</th><th>삭제</th></tr></thead>
+   <thead><tr><th>교과</th><th>학기</th><th>영역</th><th>단원</th><th>성취기준(2022 원문) · 평가요소</th><th>평가방법</th><th>시기</th><th>평가기준 (상·중·하)</th><th>삭제</th></tr></thead>
    <tbody>
     ${(doc.evaluations||[]).map((e,i)=>{
      const lv=e.levels||{};
      const lvHtml=[
-      lv.very?`<b>매우 잘함:</b> ${esc(lv.very)}`:"",
-      lv.good?`<b>잘함:</b> ${esc(lv.good)}`:"",
-      lv.normal?`<b>보통:</b> ${esc(lv.normal)}`:"",
-      lv.effort?`<b>노력 요함:</b> ${esc(lv.effort)}`:""
+      lv.very?`<b>상:</b> ${esc(lv.very)}`:"",
+      lv.good?`<b>중:</b> ${esc(lv.good)}`:"",
+      lv.effort?`<b>하:</b> ${esc(lv.effort)}`:""
      ].filter(Boolean).join("<br>");
      return `<tr>
       <td><b>${esc(e.subject)}</b></td><td>${esc(e.sem)}</td>

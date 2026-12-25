@@ -376,14 +376,14 @@ function docCurriculum5ChHtml(grade){
   <h3>1. 초등 과정중심평가 기본 방침 (2022 개정 · 교육청 평가 지침)</h3>
   <table><thead><tr><th>구분</th><th>운영 원칙 및 세부 내용</th></tr></thead><tbody>
    <tr><td><b>수시·과정중심 평가</b></td><td class="left">일제식 지필평가를 지양하고, 정규 수업 시간 내 학생의 학습 과정과 성장을 확인하는 과정중심 수행평가를 실시한다. (<b>과제형·숙제형 수행평가 금지</b>)</td></tr>
-   <tr><td><b>성취수준·서술형 기록</b></td><td class="left">점수·등급·석차를 산출하지 않으며, 성취기준 도달 정도(${(doc.evaluations||[]).some(e=>e.scale==="4"||(e.levels&&e.levels.normal))?"4단계(매우 잘함/잘함/보통/노력 요함)":"3단계(매우 잘함/잘함/노력 요함)"})와 문장 서술형으로 기록·피드백한다.${+grade<=2?" 1~2학년 바른·슬기로운·즐거운 생활은 통합하여 기록한다.":" 3~6학년 학교자율시간도 평가계획에 포함하여 운영한다."}</td></tr>
+   <tr><td><b>성취수준·서술형 기록</b></td><td class="left">점수·등급·석차를 산출하지 않으며, 성취기준 도달 정도(상·중·하 3단계)와 문장 서술형으로 기록·피드백한다.${+grade<=2?" 1~2학년 바른·슬기로운·즐거운 생활은 통합하여 기록한다.":" 3~6학년 학교자율시간도 평가계획에 포함하여 운영한다."}</td></tr>
    <tr><td><b>생성형 AI 활용 기준</b></td><td class="left">수업·평가 중 생성형 AI 활용 시 허용 범위·출처 표기 규칙을 사전 안내하며, 학생 개인정보를 입력하지 않고 AI 탐지기 결과만으로 부정행위를 단정하지 않는다.</td></tr>
   </tbody></table>
   <h3>2. 교과 영역별 과정중심 수행평가 계획</h3>
-  <table><thead><tr><th>교과</th><th>학기</th><th>영역</th><th>단원(주제)</th><th>성취기준(2022 원문) · 평가요소</th><th>평가방법</th><th>시기</th><th>평가기준 (성취수준)</th></tr></thead><tbody>
+  <table><thead><tr><th>교과</th><th>학기</th><th>영역</th><th>단원(주제)</th><th>성취기준(2022 원문) · 평가요소</th><th>평가방법</th><th>시기</th><th>평가기준 (상·중·하)</th></tr></thead><tbody>
   ${(doc.evaluations||[]).map(e=>{
    const lv=e.levels||{};
-   const lvTxt=[lv.very?`[매우 잘함] ${esc(lv.very)}`:"",lv.good?`[잘함] ${esc(lv.good)}`:"",lv.normal?`[보통] ${esc(lv.normal)}`:"",lv.effort?`[노력 요함] ${esc(lv.effort)}`:""].filter(Boolean).join("<br>");
+   const lvTxt=[lv.very?`[상] ${esc(lv.very)}`:"",lv.good?`[중] ${esc(lv.good)}`:"",lv.effort?`[하] ${esc(lv.effort)}`:""].filter(Boolean).join("<br>");
    return `<tr><td><b>${esc(e.subject)}</b></td><td>${esc(e.sem)}</td><td>${esc(e.domain||"")}</td><td class="left">${esc(e.unit||"-")}</td><td class="left">${esc(e.standard)}${e.element?`<br>▶ ${esc(e.element)}`:""}</td><td>${esc(e.method)}</td><td>${esc(e.timing||"수시")}</td><td class="left">${lvTxt||"-"}</td></tr>`;
   }).join("")||'<tr><td colspan="8">등록된 평가계획이 없습니다.</td></tr>'}
   </tbody></table>
@@ -416,8 +416,7 @@ function docAssessmentPlanHtml(grade){
  grade=String(grade||curGradeStr());
  const gd=S.grades[grade], doc=gd.curriculumDoc;
  const evals=doc.evaluations||[];
- const has4=evals.some(e=>e.scale==="4"||(e.levels&&e.levels.normal));
- const scaleDesc=has4?"4단계 (매우 잘함 / 잘함 / 보통 / 노력 요함)":"3단계 (매우 잘함 / 잘함 / 노력 요함)";
+ const scaleDesc="상 / 중 / 하 (3단계)";
  return `<h1>${esc(S.school.name||"초등학교")} ${S.school.year}학년도 ${grade}학년 교과학습 평가계획서</h1>
   <p style="text-align:center">적용 교육과정: 2022 개정 교육과정 · 성취수준 체계: ${scaleDesc} · 학교알리미 공시 표준 양식</p>
   <h2>1. ${grade}학년 교과학습 평가 기본 방침</h2>
@@ -428,10 +427,10 @@ function docAssessmentPlanHtml(grade){
    <tr><td><b>생성형 AI 활용 가이드라인</b></td><td class="left">수업·평가에서 생성형 AI를 활용하는 경우 허용 범위와 출처 표기 규칙을 사전 안내하며, 학생 개인정보를 입력하지 않고 AI 탐지기 결과만으로 부정행위를 단정하지 않는다.</td></tr>
   </tbody></table>
   <h2>2. 교과 영역별 과정중심 수행평가 세부 계획 (${evals.length}건)</h2>
-  <table><thead><tr><th>교과</th><th>학기</th><th>영역</th><th>단원(주제)</th><th>성취기준 (2022 개정 원문)</th><th>평가요소</th><th>평가방법</th><th>시기</th><th>평가기준 (성취수준)</th></tr></thead><tbody>
+  <table><thead><tr><th>교과</th><th>학기</th><th>영역</th><th>단원(주제)</th><th>성취기준 (2022 개정 원문)</th><th>평가요소</th><th>평가방법</th><th>시기</th><th>평가기준 (상·중·하)</th></tr></thead><tbody>
   ${evals.map(e=>{
    const lv=e.levels||{};
-   const lvTxt=[lv.very?`[매우 잘함] ${esc(lv.very)}`:"",lv.good?`[잘함] ${esc(lv.good)}`:"",lv.normal?`[보통] ${esc(lv.normal)}`:"",lv.effort?`[노력 요함] ${esc(lv.effort)}`:""].filter(Boolean).join("<br>");
+   const lvTxt=[lv.very?`[상] ${esc(lv.very)}`:"",lv.good?`[중] ${esc(lv.good)}`:"",lv.effort?`[하] ${esc(lv.effort)}`:""].filter(Boolean).join("<br>");
    return `<tr><td><b>${esc(e.subject)}</b></td><td>${esc(e.sem)}</td><td>${esc(e.domain||"")}</td><td class="left">${esc(e.unit||"-")}</td><td class="left">${esc(e.standard)}</td><td class="left">${esc(e.element||"-")}</td><td>${esc(e.method)}</td><td>${esc(e.timing||"수시")}</td><td class="left">${lvTxt||"-"}</td></tr>`;
   }).join("")||'<tr><td colspan="9">등록된 평가계획이 없습니다. 6단계 수행평가 빌더에서 영역별 평가를 추가해 주세요.</td></tr>'}
   </tbody></table>

@@ -726,11 +726,11 @@ function bindAll(){
  const ebAutoRubric=$("#ebAutoRubricBtn");
  if(ebAutoRubric)ebAutoRubric.onclick=()=>{
   if(!evalBuilder.selectedStds.length){showToast("⚠ 먼저 ④ 2022 개정 성취기준 원문을 1개 이상 체크해 주세요.","warn");return;}
-  const res=buildRuleRubricFromStandard(evalBuilder.selectedStds[0],evalBuilder.scale);
+  const res=buildRuleRubricFromStandard(evalBuilder.selectedStds[0]);
   const lv=res.levels||{};
   evalBuilder.element=res.element||"";
-  evalBuilder.levels={very:lv.very||"",good:lv.good||"",normal:lv.normal||"",effort:lv.effort||""};
-  showToast(`✔ 선택한 성취기준 원문 기반 ${evalBuilder.scale}단계 성취수준을 자동 생성했습니다.`,"ok");
+  evalBuilder.levels={very:lv.very||"",good:lv.good||"",normal:"",effort:lv.effort||""};
+  showToast("✔ 선택한 성취기준 원문 기반 상·중·하 성취수준을 자동 생성했습니다.","ok");
   render();
  };
  const ebAiRubric=$("#ebAiRubricBtn");
@@ -740,16 +740,16 @@ function bindAll(){
   const unit=($("#ebUnitInp")?.value||evalBuilder.unit||"").trim();
   geminiBusy=true;render();
   try{
-   const res=await generateRubricWithGemini(evalBuilder.subject,evalBuilder.domain,unit,evalBuilder.selectedStds.join(" / "),evalBuilder.scale);
+   const res=await generateRubricWithGemini(evalBuilder.subject,evalBuilder.domain,unit,evalBuilder.selectedStds.join(" / "));
    const lv=res.levels||{};
    if(res.element)evalBuilder.element=res.element;
    evalBuilder.levels={
     very:lv.very||evalBuilder.levels.very,
     good:lv.good||evalBuilder.levels.good,
-    normal:evalBuilder.scale==="3"?"":(lv.normal||evalBuilder.levels.normal),
+    normal:"",
     effort:lv.effort||evalBuilder.levels.effort
    };
-   showToast("✔ 성취기준 원문 범위 내에서 AI가 평가요소·성취수준을 다듬었습니다.","ok");
+   showToast("✔ 성취기준 원문 범위 내에서 AI가 상·중·하 성취수준을 다듬었습니다.","ok");
   }catch(e){
    showToast("⚠ AI 성취수준 생성 실패: "+e.message,"err");
   }finally{
@@ -764,14 +764,14 @@ function bindAll(){
   let lv={
    very:($("#ebLvVery")?.value||evalBuilder.levels.very||"").trim(),
    good:($("#ebLvGood")?.value||evalBuilder.levels.good||"").trim(),
-   normal:evalBuilder.scale==="3"?"":($("#ebLvNormal")?.value||evalBuilder.levels.normal||"").trim(),
+   normal:"",
    effort:($("#ebLvEffort")?.value||evalBuilder.levels.effort||"").trim()
   };
   if(!lv.very&&!lv.good&&!lv.effort){
-   const auto=buildRuleRubricFromStandard(evalBuilder.selectedStds[0],evalBuilder.scale);
+   const auto=buildRuleRubricFromStandard(evalBuilder.selectedStds[0]);
    const alv=auto.levels||{};
    if(!element)element=auto.element||"";
-   lv={very:alv.very||"",good:alv.good||"",normal:alv.normal||"",effort:alv.effort||""};
+   lv={very:alv.very||"",good:alv.good||"",normal:"",effort:alv.effort||""};
   }
   const method=evalBuilder.methods.length?evalBuilder.methods.join("·"):"관찰평가·서술·논술형";
   curGradeObj().curriculumDoc.evaluations.push({
@@ -783,12 +783,12 @@ function bindAll(){
    element,
    method,
    timing:evalBuilder.timing||"수시",
-   scale:evalBuilder.scale,
+   scale:"3",
    levels:lv
   });
   evalBuilder.selectedStds=[];evalBuilder.element="";evalBuilder.levels={very:"",good:"",normal:"",effort:""};
   S.sample=false;save();
-  showToast(`✔ ${evalBuilder.subject} [${evalBuilder.domain}] 영역 과정중심 수행평가(${evalBuilder.scale}단계)를 추가했습니다.`,"ok");
+  showToast(`✔ ${evalBuilder.subject} [${evalBuilder.domain}] 영역 과정중심 수행평가(상·중·하)를 추가했습니다.`,"ok");
   render();
  };
  $$("[data-del-evplan]").forEach(b=>b.onclick=()=>{curGradeObj().curriculumDoc.evaluations.splice(+b.dataset.delEvplan,1);save();render();});
