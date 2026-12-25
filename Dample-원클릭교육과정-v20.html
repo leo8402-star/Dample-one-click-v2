@@ -2738,20 +2738,20 @@ async function buildHwpxFromHtml(html,title,landscape){
 /* ===== src/js/export_docs.js ===== */
 /* ---------- 14종 교육과정 문서 생성기 (HWPX · XLSX · PDF 통합) ---------- */
 const DOC_CATALOG=[
- {id:"eval",label:"전교 교육과정 편성·시수·오류점검 총괄표 (1~6학년)",landscape:true,group:"학교 전체"},
+ {id:"eval",label:"전교 교육과정 편성·시수·오류점검 총괄표 (1~6학년)",landscape:false,group:"학교 전체"},
  {id:"curriculum",label:"학년 교육과정 편성·운영 계획 (Ⅰ~Ⅴ장 전체)",landscape:false,group:"학년 교육과정"},
- {id:"assessment",label:"학기별 교과학습 평가계획서 (학교알리미 공시 표준)",landscape:true,group:"학년 교육과정"},
- {id:"plan",label:"학년·학년군 시수 편성표 (자율화 증감율)",landscape:true,group:"편성·학사"},
+ {id:"assessment",label:"학기별 교과학습 평가계획서 (학교알리미 공시 표준)",landscape:false,group:"학년 교육과정"},
+ {id:"plan",label:"학년·학년군 시수 편성표 (자율화 증감율)",landscape:false,group:"편성·학사"},
  {id:"events",label:"연간 학사일정 및 단축·연장수업표",landscape:false,group:"편성·학사"},
- {id:"classes",label:"학년·전교 학급별 기초시간표",landscape:true,group:"시간표·전담"},
- {id:"teachers",label:"전교 전담교사별 시간표 및 시수 집계",landscape:true,group:"시간표·전담"},
- {id:"rooms",label:"특별실별 사용 시간표",landscape:true,group:"시간표·전담"},
- {id:"annual",label:"연간시간표 (학기 전체 전개)",landscape:true,group:"시간표·전담"},
+ {id:"classes",label:"학년·전교 학급별 기초시간표",landscape:false,group:"시간표·전담"},
+ {id:"teachers",label:"전교 전담교사별 시간표 및 시수 집계",landscape:false,group:"시간표·전담"},
+ {id:"rooms",label:"특별실별 사용 시간표",landscape:false,group:"시간표·전담"},
+ {id:"annual",label:"연간시간표 (학기 전체 전개)",landscape:false,group:"시간표·전담"},
  {id:"weekly",label:"주간학습안내 (선택 주)",landscape:false,group:"시간표·전담"},
  {id:"creative",label:"창의적 체험활동(3영역) 연간 운영계획",landscape:false,group:"창체·안전·범교과"},
- {id:"safety",label:"학교안전교육 7대 표준안(51차시) 계획",landscape:true,group:"창체·안전·범교과"},
- {id:"topics",label:"범교과 학습주제·의무교육 지도계획",landscape:true,group:"창체·안전·범교과"},
- {id:"progress",label:"교과·창체 연간 진도표 (출판사 포함)",landscape:true,group:"진도·프로젝트"},
+ {id:"safety",label:"학교안전교육 7대 표준안(51차시) 계획",landscape:false,group:"창체·안전·범교과"},
+ {id:"topics",label:"범교과 학습주제·의무교육 지도계획",landscape:false,group:"창체·안전·범교과"},
+ {id:"progress",label:"교과·창체 연간 진도표 (출판사 포함)",landscape:false,group:"진도·프로젝트"},
  {id:"projects",label:"교육과정 재구성·프로젝트 학습 계획",landscape:false,group:"진도·프로젝트"}
 ];
 
