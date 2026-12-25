@@ -377,9 +377,9 @@ function docCurriculum5ChHtml(grade){
    <tr><td><b>수시평가</b></td><td>${grade}학년 전체</td><td>연중</td><td class="left">차시별 형성평가 및 결손 학습 보완을 통한 학습력 신장</td></tr>
    <tr><td><b>과정중심 수행평가</b></td><td>${grade}학년 전체</td><td>연중</td><td class="left">서술·논술·구술·토론·실기·실험·실습·포트폴리오 등 다양한 평가</td></tr>
   </tbody></table>
-  <h3>2. 교과 과정중심 수행평가 계획</h3>
-  <table><thead><tr><th>교과</th><th>학기</th><th>영역</th><th>핵심 성취기준·평가요소</th><th>평가방법</th><th>시기</th></tr></thead><tbody>
-  ${(doc.evaluations||[]).map(e=>`<tr><td><b>${esc(e.subject)}</b></td><td>${esc(e.sem)}</td><td>${esc(e.domain)}</td><td class="left">${esc(e.standard)}</td><td>${esc(e.method)}</td><td>${esc(e.timing)}</td></tr>`).join("")||'<tr><td colspan="6">등록된 평가계획이 없습니다.</td></tr>'}
+  <h3>2. 교과 영역별 과정중심 수행평가 계획</h3>
+  <table><thead><tr><th>교과</th><th>학기</th><th>영역</th><th>단원</th><th>성취기준(2022 원문) · 평가요소</th><th>평가방법</th><th>시기</th></tr></thead><tbody>
+  ${(doc.evaluations||[]).map(e=>`<tr><td><b>${esc(e.subject)}</b></td><td>${esc(e.sem)}</td><td>${esc(e.domain||"")}</td><td class="left">${esc(e.unit||"-")}</td><td class="left">${esc(e.standard)}${e.element?`<br>▶ ${esc(e.element)}`:""}</td><td>${esc(e.method)}</td><td>${esc(e.timing||"수시")}</td></tr>`).join("")||'<tr><td colspan="7">등록된 평가계획이 없습니다.</td></tr>'}
   </tbody></table>
   <h3>3. 창의적 체험활동 평가 계획</h3>
   <table><thead><tr><th>영역</th><th>대상</th><th>평가 요소</th><th>평가 내용</th><th>평가 방법</th></tr></thead><tbody>

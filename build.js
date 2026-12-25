@@ -5,6 +5,7 @@ const root = __dirname;
 const css = fs.readFileSync(path.join(root, "src/css/style.css"), "utf8");
 const jsFiles = [
  "src/js/data.js",
+ "src/js/standards_db.js",
  "src/js/state.js",
  "src/js/eval_engine.js",
  "src/js/parsers.js",

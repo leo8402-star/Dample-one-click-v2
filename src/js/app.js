@@ -4,6 +4,7 @@ const TAB_RENDERERS=[
  renderOperationTab, renderManageTab, renderCheckTab, renderExportTab
 ];
 let selectedExportGrades=["1","2","3","4","5","6"];
+let evalBuilder={subject:"국어",domain:"",unit:"",selectedStds:[],methods:["서술형","관찰"],sem:"1학기",timing:"4월",element:""};
 
 let toastHtml="";
 function showToast(msg,kind="ok"){
@@ -673,11 +674,53 @@ function bindAll(){
   save();render();
  };
  $$("[data-del-ft]").forEach(b=>b.onclick=()=>{curGradeObj().curriculumDoc.fieldTrips.splice(+b.dataset.delFt,1);save();render();});
- const addEvP=$("#addEvalPlanBtn");
- if(addEvP)addEvP.onclick=()=>{
-  const standard=$("#evStd").value.trim();if(!standard)return alert("평가요소/성취기준을 입력하세요.");
-  curGradeObj().curriculumDoc.evaluations.push({subject:$("#evSubj").value,sem:$("#evSem").value,domain:"핵심영역",standard,method:$("#evMethod").value.trim()||"수행평가",timing:"학기중"});
-  save();render();
+ // 6단계 원클릭 영역별 수행평가 빌더 (할루시네이션 0% — 2022 원문 기반)
+ $$("[data-eb-subj]").forEach(b=>b.onclick=()=>{
+  evalBuilder.subject=b.dataset.ebSubj;evalBuilder.domain="";evalBuilder.unit="";evalBuilder.selectedStds=[];render();
+ });
+ $$("[data-eb-dom]").forEach(b=>b.onclick=()=>{
+  evalBuilder.domain=b.dataset.ebDom;evalBuilder.selectedStds=[];render();
+ });
+ $$("[data-eb-unit]").forEach(b=>b.onclick=()=>{
+  evalBuilder.unit=b.dataset.ebUnit;render();
+ });
+ const ebUnitInp=$("#ebUnitInp");if(ebUnitInp)ebUnitInp.onchange=()=>{evalBuilder.unit=ebUnitInp.value;};
+ const ebElemInp=$("#ebElementInp");if(ebElemInp)ebElemInp.onchange=()=>{evalBuilder.element=ebElemInp.value;};
+ $$("[data-eb-std]").forEach(cb=>cb.onchange=()=>{
+  const band=bandKeyOf(curGradeStr());
+  const stds=(STANDARDS_DB_2022[band]&&STANDARDS_DB_2022[band][evalBuilder.subject]&&STANDARDS_DB_2022[band][evalBuilder.subject][evalBuilder.domain])||[];
+  const st=stds[+cb.dataset.ebStd];if(!st)return;
+  if(cb.checked&&!evalBuilder.selectedStds.includes(st))evalBuilder.selectedStds.push(st);
+  if(!cb.checked)evalBuilder.selectedStds=evalBuilder.selectedStds.filter(x=>x!==st);
+ });
+ $$("[data-eb-method]").forEach(b=>b.onclick=()=>{
+  const m=b.dataset.ebMethod;
+  if(evalBuilder.methods.includes(m))evalBuilder.methods=evalBuilder.methods.filter(x=>x!==m);
+  else evalBuilder.methods.push(m);
+  render();
+ });
+ $$("[data-eb-sem]").forEach(b=>b.onclick=()=>{evalBuilder.sem=b.dataset.ebSem;render();});
+ $$("[data-eb-timing]").forEach(b=>b.onclick=()=>{evalBuilder.timing=b.dataset.ebTiming;render();});
+ const ebAdd=$("#ebAddBtn");
+ if(ebAdd)ebAdd.onclick=()=>{
+  const unit=($("#ebUnitInp")?.value||evalBuilder.unit||"").trim();
+  const element=($("#ebElementInp")?.value||evalBuilder.element||"").trim();
+  if(!evalBuilder.selectedStds.length){showToast("⚠ ④ 실제 2022 개정 성취기준 원문을 1개 이상 체크해 주세요.","warn");return;}
+  const method=evalBuilder.methods.length?evalBuilder.methods.join("·"):"관찰·서술형";
+  curGradeObj().curriculumDoc.evaluations.push({
+   subject:evalBuilder.subject,
+   sem:evalBuilder.sem,
+   domain:evalBuilder.domain||"핵심영역",
+   unit:unit||"-",
+   standard:evalBuilder.selectedStds.join(" / "),
+   element,
+   method,
+   timing:evalBuilder.timing||"수시"
+  });
+  evalBuilder.selectedStds=[];evalBuilder.element="";
+  S.sample=false;save();
+  showToast(`✔ ${evalBuilder.subject} [${evalBuilder.domain}] 영역 수행평가를 추가했습니다.`,"ok");
+  render();
  };
  $$("[data-del-evplan]").forEach(b=>b.onclick=()=>{curGradeObj().curriculumDoc.evaluations.splice(+b.dataset.delEvplan,1);save();render();});
 

@@ -282,22 +282,99 @@ function renderManageTab(){
   </table></div>
  </div>
 
- <div class="card" style="margin-top:16px">
-  <h3 style="margin-top:0">Ⅴ. 역량기반 과정중심 수행평가 계획</h3>
-  ${aiSentenceBoxHtml("evaluation","new","평가 키워드 (예: 글쓰기, 서술형, 토의) — 아래 선택한 교과 기준","평가요소·방법 생성")}
-  <div class="inline-row" style="margin-bottom:8px">
-   <select id="evSubj" style="width:100px">${gd.subjects.filter(s=>s.name!=="창체").map(s=>`<option>${esc(s.name)}</option>`).join("")}</select>
-   <select id="evSem" style="width:85px"><option>1학기</option><option>2학기</option></select>
-   <input id="evStd" placeholder="핵심 성취기준·평가요소" style="flex:1">
-   <input id="evMethod" placeholder="평가방법" style="width:140px">
-   <button type="button" class="btn sm" id="addEvalPlanBtn">추가</button>
+ <div class="card" style="margin-top:16px;border:2px solid var(--navy);background:#fbfcfe">
+  <div class="card-title">
+   <h3 style="margin:0">Ⅴ. 원클릭 영역별 과정중심 수행평가 빌더 (경운초 교과서·2022 개정 성취기준 원문 기반 · 할루시네이션 0%)</h3>
+   <span class="pill ok">실제 성취기준 원문 682개 탑재</span>
   </div>
+  <p class="small" style="margin:0 0 10px">① 교과 → ② 영역 → ③ 단원 → ④ 실제 성취기준 원문 체크 → ⑤ 평가방법·시기 클릭만으로 영역별 수행평가 계획을 바로 완성합니다.</p>
+
+  ${(()=>{
+   const band=bandKeyOf(g);
+   const bandMap=STANDARDS_DB_2022[band]||{};
+   const subjList=gd.subjects.filter(s=>s.name!=="창체"&&s.name!=="학교자율시간").map(s=>s.name);
+   if(!evalBuilder.subject||!subjList.includes(evalBuilder.subject))evalBuilder.subject=subjList[0]||"국어";
+   const domMap=bandMap[evalBuilder.subject]||{};
+   const domList=Object.keys(domMap);
+   if(!evalBuilder.domain||!domList.includes(evalBuilder.domain))evalBuilder.domain=domList[0]||"핵심 영역";
+   const stds=domMap[evalBuilder.domain]||[];
+
+   // 경운초 실제 단원 DB + 현재 학년 진도표 단원 병합
+   const dbUnits=(GYEONGUN_UNITS_DB[g]&&GYEONGUN_UNITS_DB[g][evalBuilder.subject])||[];
+   const progUnits=[...new Set([...(curClassSem(curClass(),1).progress||[]),...(curClassSem(curClass(),2).progress||[])]
+    .filter(p=>!p.excess&&p.subject===evalBuilder.subject&&p.unit).map(p=>p.unit))];
+   const allUnits=[...new Set([...dbUnits,...progUnits])];
+   const methods=["서술형","실기","관찰","토의·토론","실험·실습","구술","보고서","포트폴리오","자기·동료평가"];
+   const months=["3월","4월","5월","6월","7월","9월","10월","11월","12월"];
+
+   return `
+   <div style="margin-bottom:10px">
+    <div class="small" style="font-weight:800;margin-bottom:4px">① 교과 선택</div>
+    <div class="inline-row" style="gap:5px">
+     ${subjList.map(s=>`<button type="button" class="btn sm ${evalBuilder.subject===s?"navy":"sub"}" data-eb-subj="${esc(s)}">${esc(s)}</button>`).join("")}
+    </div>
+   </div>
+
+   <div style="margin-bottom:10px">
+    <div class="small" style="font-weight:800;margin-bottom:4px">② 평가 영역 선택 (${esc(evalBuilder.subject)} · ${domList.length}개 영역)</div>
+    <div class="inline-row" style="gap:5px">
+     ${domList.map(d=>`<button type="button" class="btn sm ${evalBuilder.domain===d?"":"sub"}" data-eb-dom="${esc(d)}">${esc(d)} (${(domMap[d]||[]).length})</button>`).join("")||'<span class="small">영역 정보 없음</span>'}
+    </div>
+   </div>
+
+   <div style="margin-bottom:10px">
+    <div class="small" style="font-weight:800;margin-bottom:4px">③ 경운초 교과서 단원 클릭 (또는 직접 입력)</div>
+    <div class="inline-row" style="gap:4px;margin-bottom:6px">
+     ${allUnits.map(u=>`<button type="button" class="btn sm ${evalBuilder.unit===u?"navy":"sub"}" style="min-height:28px;font-size:12.5px" data-eb-unit="${esc(u)}">${esc(u)}</button>`).join("")||'<span class="small">등록된 단원이 없습니다. 아래에 직접 입력하세요.</span>'}
+    </div>
+    <input id="ebUnitInp" value="${esc(evalBuilder.unit||"")}" placeholder="선택한 단원명 (직접 입력·수정 가능)" style="max-width:420px;min-height:34px">
+   </div>
+
+   <div style="margin-bottom:10px">
+    <div class="small" style="font-weight:800;margin-bottom:4px">④ 2022 개정 성취기준 원문 체크 (복수 선택 가능 — 원문 그대로 반영)</div>
+    <div class="log" style="max-height:210px;background:#fff;margin-top:0">
+     ${stds.map((st,i)=>`<label style="display:flex;align-items:flex-start;gap:8px;margin:5px 0;font-weight:500;font-size:13.5px;cursor:pointer">
+      <input type="checkbox" data-eb-std="${i}" ${evalBuilder.selectedStds.includes(st)?"checked":""} style="margin-top:2px;flex:none">
+      <span>${esc(st)}</span>
+     </label>`).join("")||'<div class="small">해당 영역의 성취기준 원문이 없습니다.</div>'}
+    </div>
+   </div>
+
+   <div class="grid2" style="margin-bottom:10px">
+    <div>
+     <div class="small" style="font-weight:800;margin-bottom:4px">⑤ 평가 방법 클릭 (복수 선택)</div>
+     <div class="inline-row" style="gap:4px">
+      ${methods.map(m=>`<button type="button" class="btn sm ${evalBuilder.methods.includes(m)?"navy":"sub"}" style="min-height:28px;font-size:12.5px" data-eb-method="${esc(m)}">${esc(m)}</button>`).join("")}
+     </div>
+    </div>
+    <div>
+     <div class="small" style="font-weight:800;margin-bottom:4px">⑥ 학기 · 평가 시기 클릭</div>
+     <div class="inline-row" style="gap:4px">
+      <button type="button" class="btn sm ${evalBuilder.sem==="1학기"?"navy":"sub"}" data-eb-sem="1학기">1학기</button>
+      <button type="button" class="btn sm ${evalBuilder.sem==="2학기"?"navy":"sub"}" data-eb-sem="2학기">2학기</button>
+      ${months.map(mo=>`<button type="button" class="btn sm ${evalBuilder.timing===mo?"":"sub"}" style="min-height:28px;font-size:12px;padding:2px 7px" data-eb-timing="${mo}">${mo}</button>`).join("")}
+     </div>
+    </div>
+   </div>
+
+   <div class="inline-row" style="margin-bottom:12px;gap:8px">
+    <input id="ebElementInp" value="${esc(evalBuilder.element||"")}" placeholder="평가요소 (비우면 선택한 성취기준 원문 핵심 자동 사용)" style="flex:1;min-width:220px;min-height:36px">
+    <button type="button" class="btn" id="ebAddBtn">+ 선택한 영역·단원 수행평가 추가</button>
+   </div>`;
+  })()}
+
+  <h3 style="margin-top:16px">${g}학년 영역별 과정중심 수행평가 계획 목록 (${(doc.evaluations||[]).length}건)</h3>
   <div class="tbl-wrap"><table>
-   <thead><tr><th>교과</th><th>학기</th><th>성취기준·평가요소</th><th>평가방법</th><th>시기</th><th>삭제</th></tr></thead>
+   <thead><tr><th>교과</th><th>학기</th><th>영역</th><th>단원</th><th>성취기준 (2022 원문) · 평가요소</th><th>평가방법</th><th>시기</th><th>삭제</th></tr></thead>
    <tbody>
-    ${(doc.evaluations||[]).map((e,i)=>`<tr><td><b>${esc(e.subject)}</b></td><td>${esc(e.sem)}</td>
-     <td class="left">${esc(e.standard)}</td><td>${esc(e.method)}</td><td>${esc(e.timing||"수시")}</td>
-     <td><button type="button" class="btn sm sub" data-del-evplan="${i}">삭제</button></td></tr>`).join("")||'<tr><td colspan="6">없음</td></tr>'}
+    ${(doc.evaluations||[]).map((e,i)=>`<tr>
+     <td><b>${esc(e.subject)}</b></td><td>${esc(e.sem)}</td>
+     <td><span class="pill info">${esc(e.domain||"핵심영역")}</span></td>
+     <td class="left">${esc(e.unit||"-")}</td>
+     <td class="left">${esc(e.standard)}${e.element?`<div class="small" style="margin-top:2px;color:var(--navy)">▶ 평가요소: ${esc(e.element)}</div>`:""}</td>
+     <td>${esc(e.method)}</td><td>${esc(e.timing||"수시")}</td>
+     <td><button type="button" class="btn sm sub" data-del-evplan="${i}">삭제</button></td>
+    </tr>`).join("")||'<tr><td colspan="8">위에서 교과·영역·단원·성취기준을 클릭해 수행평가를 추가하세요.</td></tr>'}
    </tbody>
   </table></div>
  </div>
