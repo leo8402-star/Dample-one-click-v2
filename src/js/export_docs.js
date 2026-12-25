@@ -303,9 +303,18 @@ function docCurriculum5ChHtml(grade){
  };
 
  return `<h1>${S.school.year}학년도 ${grade}학년 교육과정 편성·운영 계획</h1>
-  <p style="text-align:center"><b>${esc(S.school.name||"초등학교")}</b> · ${grade}학년 (${gClasses.length}학급)</p>
+  <p style="text-align:center"><b>${esc(S.school.name||"초등학교")}</b> · ${grade}학년 (${gClasses.length}학급 · 담임 ${gClasses.map(c=>esc(c.teacher||c.classNo+"반")).join(", ")})</p>
 
-  <h2>Ⅰ. 학년교육과정의 기저</h2>
+  <h3>차 례</h3>
+  <table><thead><tr><th>장</th><th>주요 구성 내용</th></tr></thead><tbody>
+   <tr><td><b>Ⅰ. 학년교육과정의 기저</b></td><td class="left">1. 학교 교육의 방향 · 2. 학년 실태 분석</td></tr>
+   <tr><td><b>Ⅱ. 학년·학급 경영</b></td><td class="left">1. 학년 교육 목표 · 2. 학년 경영 중점 · 3. 학년 교육 특색 · 4. 학년 경영 조직</td></tr>
+   <tr><td><b>Ⅲ. 학년교육과정 편제와 시간 운영</b></td><td class="left">1. 편제와 시간 배당 · 2. 연간 시간 운영 · 3. 학교자율시간 · 4. 연간 학사일정</td></tr>
+   <tr><td><b>Ⅳ. 교육과정 운영</b></td><td class="left">1. 교과 운영 · 2. 창의적 체험활동(3영역) · 3. 안전교육(7대 51차시) 및 범교과 · 4. 현장체험학습 · 5. 교육과정 재구성(프로젝트)</td></tr>
+   <tr><td><b>Ⅴ. 역량기반 과정중심 평가</b></td><td class="left">1. 교과 평가의 실제 · 2. 과정중심 수행평가 계획 · 3. 창체 평가 · 4. 행동특성 및 종합의견</td></tr>
+  </tbody></table>
+
+  <h2 class="page-break">Ⅰ. 학년교육과정의 기저</h2>
   <h3>1. 학교 교육의 방향</h3>
   <table><thead><tr><th>교육비전</th><th colspan="3">${esc(S.school.vision||"")}</th></tr></thead><tbody>
    <tr>${(S.school.pillars||["","","",""]).slice(0,4).map(p=>`<td>${esc(p)}</td>`).join("")}</tr>
@@ -536,6 +545,65 @@ async function exportAllXlsxWorkbook(){
  }catch(e){
   showToast(`⚠ 통합 엑셀 생성 실패: ${e.message}`,"err");
  }
+}
+
+/* ---------- 특정 학년 또는 전교(1~6학년) 선택 일괄 제작 (HWPX/ZIP · XLSX · PDF) ---------- */
+async function exportSelectedGradesHwpx(grades){
+ try{
+  const list=(grades&&grades.length)?grades:[curGradeStr()];
+  if(list.length===1){
+   return exportDocHwpx("curriculum",{grade:list[0]});
+  }
+  const entries=[];
+  for(const g of list){
+   const html=docCurriculum5ChHtml(g);
+   const title=`${S.school.name||"학교"} ${S.school.year}학년도 ${g}학년 교육과정 편성·운영 계획`;
+   const hBlob=await buildHwpxFromHtml(html,title,false);
+   const bytes=new Uint8Array(await hBlob.arrayBuffer());
+   entries.push({name:`(붙임)${S.school.year}학년도_${g}학년_교육과정_편성운영계획.hwpx`,data:bytes,store:true});
+  }
+  const zipBlob=await buildZipArchive(entries,"application/zip");
+  const tag=list.length===6?"전학년(1-6)":list.join(",")+"학년";
+  const fname=`${S.school.name||"학교"}_${S.school.year}_${tag}_교육과정_HWPX_${todayCompact()}.zip`;
+  const url=triggerBlobDownload(fname,zipBlob);
+  const sizeKb=(zipBlob.size/1024).toFixed(1);
+  showToastHtml(`✔ 선택 ${list.length}개 학년 HWPX 일괄 묶음 생성 완료 (${sizeKb}KB) · 자동 저장이 안 되면 클릭: <a href="${url}" download="${esc(fname)}" style="color:inherit;text-decoration:underline;font-weight:800">${esc(fname)}</a>`,"ok");
+ }catch(e){
+  showToast(`⚠ 다학년 HWPX 일괄 생성 실패: ${e.message}`,"err");
+ }
+}
+
+async function exportSelectedGradesXlsx(grades){
+ try{
+  const list=(grades&&grades.length)?grades:[curGradeStr()];
+  if(list.length===1){
+   return exportDocXlsx("curriculum",{grade:list[0]});
+  }
+  const allSheets=[];
+  allSheets.push(...htmlToXlsxSheets(docEvalHtml(),"전교총괄"));
+  list.forEach(g=>{
+   const shs=htmlToXlsxSheets(docPlanHtml(g),`${g}학년_시수`);
+   allSheets.push(...shs);
+   allSheets.push(...htmlToXlsxSheets(docCreativeHtml(g),`${g}학년_창체`));
+   const rep=classesOfGrade(g)[0];
+   if(rep)allSheets.push(...htmlToXlsxSheets(docSafetyHtml(rep),`${g}학년_안전51`));
+  });
+  const blob=await buildXlsxBlob(allSheets);
+  const tag=list.length===6?"전학년(1-6)":list.join(",")+"학년";
+  const fname=`${S.school.name||"학교"}_${S.school.year}_${tag}_교육과정_${todayCompact()}.xlsx`;
+  const url=triggerBlobDownload(fname,blob);
+  const sizeKb=(blob.size/1024).toFixed(1);
+  showToastHtml(`✔ 선택 ${list.length}개 학년 통합 엑셀 생성 완료 (${sizeKb}KB · ${allSheets.length}개 시트) · 클릭: <a href="${url}" download="${esc(fname)}" style="color:inherit;text-decoration:underline;font-weight:800">${esc(fname)}</a>`,"ok");
+ }catch(e){
+  showToast(`⚠ 다학년 엑셀 생성 실패: ${e.message}`,"err");
+ }
+}
+
+function printSelectedGradesPdf(grades){
+ const list=(grades&&grades.length)?grades:[curGradeStr()];
+ $("#pageStyle").textContent=`@page{size:A4 portrait;margin:12mm}`;
+ $("#printArea").innerHTML=list.map((g,idx)=>(idx?'<div class="page-break"></div>':"")+docCurriculum5ChHtml(g)).join("");
+ window.print();
 }
 
 function openDocPreview(kind,opts={}){

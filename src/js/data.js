@@ -226,13 +226,12 @@ const NATIONAL_SUBJECTS=["국어","도덕","바른 생활","슬기로운 생활"
 const ROOM_FOR_SUBJECT={"과학":"과학실","음악":"음악실","체육":"체육관","미술":"미술실","실과":"실과실","영어":"영어실"};
 
 const TABS=[
- {id:"overview",label:"전교 현황·오류점검"},
- {id:"info",label:"기본정보·자료투입"},
- {id:"plan",label:"시수·학사·자율시간"},
- {id:"timetable",label:"시간표·전담·특별실"},
- {id:"creative",label:"창체(3영역)"},
- {id:"safety",label:"안전(51)·범교과"},
- {id:"progress",label:"진도표·프로젝트"},
- {id:"curriculum",label:"학년교육과정(Ⅰ~Ⅴ)"},
- {id:"export",label:"내보내기·나이스"}
+ {id:"info",label:"1. 학교정보·통합투입"},
+ {id:"schedule",label:"2. 학사·행사·체험"},
+ {id:"plan",label:"3. 시수·자율시간"},
+ {id:"timetable",label:"4. 시간표·전담·특별실"},
+ {id:"operation",label:"5. 진도·창체·안전·범교과"},
+ {id:"manage",label:"6. 학년경영·평가계획"},
+ {id:"check",label:"7. 최종 오류점검"},
+ {id:"export",label:"8. 문서제작·나이스"}
 ];

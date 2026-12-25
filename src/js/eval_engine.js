@@ -289,11 +289,11 @@ function evaluateGrade(grade){
    state:creativeOk?"ok":"err",
    msg:creativeOk?`자율·동아리·진로 합계 ${crDomSum}시간 (창체 시수 일치)`
     :`영역 합계(${crDomSum}) ≠ 창체 배당(${crPlan})`},
-  {id:"safety",tab:5,name:"학교안전교육 7대 표준안 (51차시)",
+  {id:"safety",tab:4,name:"학교안전교육 7대 표준안 (51차시)",
    state:safety.totalOk?"ok":safety.totalActual>=51?"warn":"err",
    msg:`총 ${safety.totalActual}/51차시 · 재난훈련 ${safety.drills.length}/2종`+
     (safety.rows.some(r=>r.actual<r.minAllowed)?` · 부족 영역 있음`:"")},
-  {id:"topics",tab:5,name:"범교과 학습주제·의무교육 이수",
+  {id:"topics",tab:4,name:"범교과 학습주제·의무교육 이수",
    state:topicsOk?"ok":topicLack.length<=2?"warn":"err",
    msg:topicsOk?`${topics.length}개 주제 모두 충족`
     :`부족 ${topicLack.length}건: ${topicLack.slice(0,3).map(t=>`${t.name}(-${t.lack})`).join(", ")}`},
@@ -301,7 +301,7 @@ function evaluateGrade(grade){
    state:ttOk?"ok":"err",
    msg:ttOk?`${gClasses.length}학급 배치 완료 · 충돌 0건`
     :[emptyCells?`빈 칸 ${emptyCells}개`:"",gradeConf.length?`충돌 ${gradeConf.length}건`:""].filter(Boolean).join(" · ")},
-  {id:"doc",tab:7,name:"진도표·출판사·학년교육과정(Ⅰ~Ⅴ)",
+  {id:"doc",tab:5,name:"진도표·출판사·학년경영·평가계획",
    state:docOk?"ok":blankProg===0?"warn":"err",
    msg:docOk?`출판사·진도·목표·평가계획 완비`
     :[blankProg?`빈 진도 ${blankProg}차시`:"",missingPub?`출판사 미선택 ${missingPub}과목`:"",

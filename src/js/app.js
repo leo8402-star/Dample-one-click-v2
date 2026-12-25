@@ -1,9 +1,9 @@
 /* ---------- 앱 셸 렌더링 · 이벤트 바인딩 · 초기화 ---------- */
 const TAB_RENDERERS=[
- renderEvalTab, renderInfoTab, renderPlanTab, renderTimetableTab,
- renderCreativeTab, renderSafetyTopicsTab, renderProgressTab,
- renderCurriculumTab, renderExportTab
+ renderInfoTab, renderScheduleTab, renderPlanTab, renderTimetableTab,
+ renderOperationTab, renderManageTab, renderCheckTab, renderExportTab
 ];
+let selectedExportGrades=["1","2","3","4","5","6"];
 
 let toastHtml="";
 function showToast(msg,kind="ok"){
@@ -65,13 +65,13 @@ function render(){
     <button type="button" data-ctx-sem="2" class="${sem===2?"on":""}">2학기</button>
    </div>
   </div>
-  <div class="ctx-score" data-goto="0" title="전교 현황·오류점검으로 이동">
+  <div class="ctx-score" data-goto="6" title="7단계 최종 오류점검으로 이동">
    <span>${esc(S.school.name||"학교 미입력")} · ${g}학년 점검</span>
    <span class="pill ${ev.statusClass}">${ev.statusText}</span>
   </div>`;
 
  $("#steps").innerHTML=TABS.map((t,idx)=>
-  `<button type="button" data-tab="${idx}" class="${idx===tab?"on":""}"><span class="num">${idx+1}</span><span>${t.label}</span></button>`
+  `<button type="button" data-tab="${idx}" class="${idx===tab?"on":""}"><span>${t.label}</span></button>`
  ).join("");
 
  $("#main").innerHTML=`<div id="toastBox">${toastHtml?`<div class="notice ${toastKind}" style="margin:0 0 12px">${toastHtml}</div>`:toastMsg?`<div class="notice ${toastKind}" style="margin:0 0 12px">${esc(toastMsg)}</div>`:""}</div>
@@ -86,13 +86,13 @@ function bindAll(){
  const bBlank=$("#btnBlankStart");
  if(bBlank)bBlank.onclick=()=>{
   if(confirm("샘플 데이터를 지우고 빈 학교(2022 개정 표준 시수 세팅)로 새로 시작할까요?")){
-   S=blankState();toastMsg="새 학교로 초기화했습니다.";toastKind="info";save();render();
+   S=blankState();toastMsg="새 학교로 초기화했습니다.";toastHtml="";toastKind="info";save();render();
   }
  };
  const bRest=$("#btnRestoreSample");
  if(bRest)bRest.onclick=()=>{
   if(confirm("현재 자료를 지우고 2026 전교 샘플(1~6학년 12학급)로 복원할까요?")){
-   S=sampleState();toastMsg="2026 전교 샘플을 복원했습니다.";toastKind="ok";save();render();
+   S=sampleState();toastMsg="2026 전교 샘플을 복원했습니다.";toastHtml="";toastKind="ok";save();render();
   }
  };
  $$("[data-ctx-grade]").forEach(b=>b.onclick=()=>switchGrade(b.dataset.ctxGrade));
@@ -102,21 +102,35 @@ function bindAll(){
  $$("[data-ctx-sem]").forEach(b=>b.onclick=()=>{S.ui.semester=+b.dataset.ctxSem;selChip=null;selCell=null;save();render();});
 
  // 탭 & 서브탭 이동
- $$("[data-tab]").forEach(b=>b.onclick=()=>{tab=+b.dataset.tab;toastMsg="";render();window.scrollTo(0,0);});
- $$("[data-goto]").forEach(b=>b.onclick=()=>{tab=+b.dataset.goto;toastMsg="";render();window.scrollTo(0,0);});
+ $$("[data-tab]").forEach(b=>b.onclick=()=>{tab=+b.dataset.tab;toastMsg="";toastHtml="";render();window.scrollTo(0,0);});
+ $$("[data-goto]").forEach(b=>b.onclick=()=>{tab=+b.dataset.goto;toastMsg="";toastHtml="";render();window.scrollTo(0,0);});
  $$("[data-subtab]").forEach(b=>b.onclick=()=>{
   const [k,v]=b.dataset.subtab.split(":");
   subTab[k]=v;render();
  });
 
- // 공용 3종 내보내기 버튼 (HWPX / XLSX / PDF / 미리보기) + 학년별 바로 제작
+ // 공용 3종 내보내기 버튼 + 학년 선택 일괄 제작
  $$("[data-exp-hwpx]").forEach(b=>b.onclick=()=>exportDocHwpx(b.dataset.expHwpx));
  $$("[data-exp-xlsx]").forEach(b=>b.onclick=()=>exportDocXlsx(b.dataset.expXlsx));
  $$("[data-exp-pdf]").forEach(b=>b.onclick=()=>printDocPdf(b.dataset.expPdf));
  $$("[data-preview]").forEach(b=>b.onclick=()=>openDocPreview(b.dataset.preview));
- $$("[data-grade-hwpx]").forEach(b=>b.onclick=()=>exportDocHwpx("curriculum",{grade:b.dataset.gradeHwpx}));
- $$("[data-grade-xlsx]").forEach(b=>b.onclick=()=>exportDocXlsx("curriculum",{grade:b.dataset.gradeXlsx}));
- $$("[data-grade-pdf]").forEach(b=>b.onclick=()=>printDocPdf("curriculum",{grade:b.dataset.gradePdf}));
+ $$("[data-exp-grade-cb]").forEach(cb=>cb.onchange=()=>{
+  const g=cb.dataset.expGradeCb;
+  if(cb.checked&&!selectedExportGrades.includes(g))selectedExportGrades.push(g);
+  if(!cb.checked)selectedExportGrades=selectedExportGrades.filter(x=>x!==g);
+  selectedExportGrades.sort();render();
+ });
+ const selAllG=$("#selAllGradesBtn"), selCurG=$("#selCurGradeBtn");
+ if(selAllG)selAllG.onclick=()=>{selectedExportGrades=[...GRADES];render();};
+ if(selCurG)selCurG.onclick=()=>{selectedExportGrades=[curGradeStr()];render();};
+ const bHwpx=$("#batchHwpxBtn"), bXlsx=$("#batchXlsxBtn"), bPdf=$("#batchPdfBtn");
+ if(bHwpx)bHwpx.onclick=()=>{if(!selectedExportGrades.length)return alert("최소 1개 학년을 선택하세요.");exportSelectedGradesHwpx(selectedExportGrades);};
+ if(bXlsx)bXlsx.onclick=()=>{if(!selectedExportGrades.length)return alert("최소 1개 학년을 선택하세요.");exportSelectedGradesXlsx(selectedExportGrades);};
+ if(bPdf)bPdf.onclick=()=>{if(!selectedExportGrades.length)return alert("최소 1개 학년을 선택하세요.");printSelectedGradesPdf(selectedExportGrades);};
+ $$("[data-pillar]").forEach(inp=>inp.onchange=()=>{
+  if(!Array.isArray(S.school.pillars))S.school.pillars=["","","",""];
+  S.school.pillars[+inp.dataset.pillar]=inp.value;S.sample=false;save();
+ });
  const allXlsx1=$("#exportAllXlsxTop"), allXlsx2=$("#exportAllXlsxBtn");
  if(allXlsx1)allXlsx1.onclick=exportAllXlsxWorkbook;
  if(allXlsx2)allXlsx2.onclick=exportAllXlsxWorkbook;

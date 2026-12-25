@@ -1,4 +1,4 @@
-/* ---------- 공통 내보내기 3종 버튼 헬퍼 ---------- */
+/* ---------- 공통 내보내기 3종 버튼 & 단계 이동 바 ---------- */
 function exportBarHtml(docId,extraBtns=""){
  return `<div class="exp-row">
   ${extraBtns}
@@ -8,145 +8,45 @@ function exportBarHtml(docId,extraBtns=""){
   <button type="button" class="btn sm pdf" data-exp-pdf="${docId}">PDF/인쇄</button>
  </div>`;
 }
-
-/* ---------- 탭 0: 전교 현황 · 편성 오류점검 (스쿨마스터 통합 홈) ---------- */
-function renderEvalTab(){
- const ev=evaluateSchool();
- const curEv=ev.byGrade.find(g=>g.grade===curGradeStr())||ev.byGrade[0];
- const errCls=ev.totalErrors?"err":ev.totalWarns?"warn":"ok";
- return `<div class="page-head">
-  <div>
-   <h2><span class="step-no">1.</span> 전교 교육과정 편성 현황 · 오류 점검</h2>
-   <p class="hint">${esc(S.school.name||"우리 학교")} ${S.school.year}학년도 전교(1~6학년 · ${ev.totalClasses}학급)의 2022 개정 시수, 창체, 안전(51차시), 범교과, 전담 충돌을 한눈에 확인하고 학년교육과정(Ⅰ~Ⅴ장) 파일을 바로 제작합니다.</p>
-  </div>
-  <div class="page-tools">
-   ${exportBarHtml("eval",`<button type="button" class="btn sm good" id="exportAllXlsxTop">전교 통합 엑셀(.xlsx)</button>`)}
-  </div>
- </div>
-
- <div class="grid4" style="margin-bottom:18px">
-  <div class="kpi ${errCls}">
-   <div class="kpi-label">전교 편성 오류 점검</div>
-   <div class="kpi-val">${ev.totalErrors===0?"이상 없음":`오류 ${ev.totalErrors}건`}</div>
-   <div class="kpi-sub">이상 없는 학년 ${ev.cleanGrades}/6 · 확인 ${ev.totalWarns}건</div>
-  </div>
-  <div class="kpi ${ev.conflicts.length?"err":"ok"}">
-   <div class="kpi-label">전교 전담·특별실 충돌</div>
-   <div class="kpi-val">${ev.conflicts.length}건</div>
-   <div class="kpi-sub">전담 ${S.teachers.length}명 · 특별실 ${S.rooms.length}곳</div>
-  </div>
-  <div class="kpi ${ev.byGrade.every(g=>g.safety.totalOk)?"ok":"warn"}">
-   <div class="kpi-label">안전교육 7대(51차시) 충족</div>
-   <div class="kpi-val">${ev.byGrade.filter(g=>g.safety.totalOk).length} / 6학년</div>
-   <div class="kpi-sub">51차시 + 재난훈련 2종 이상 기준</div>
-  </div>
-  <div class="kpi">
-   <div class="kpi-label">현재 선택 학년 (${curEv.grade}학년)</div>
-   <div class="kpi-val">${curEv.planSum}시간 <span class="pill ${curEv.statusClass}">${curEv.statusText}</span></div>
-   <div class="kpi-sub">${curEv.classCount}학급 · 안전 ${curEv.safety.totalActual}/51차시</div>
-  </div>
- </div>
-
- <div class="card-title"><h3>전교 1~6학년 편성 현황 및 학년교육과정(Ⅰ~Ⅴ장) 바로 제작</h3>
-  <span class="small">학년을 누르면 해당 학년으로 전환되며, 오른쪽 버튼으로 학년교육과정 HWPX·엑셀·PDF를 즉시 생성합니다.</span>
- </div>
- <div class="tbl-wrap" style="margin-bottom:18px"><table>
-  <thead><tr><th>학년</th><th>학급</th><th>연간시수</th><th>자율시간</th><th>창체3영역</th><th>안전(51)</th><th>범교과</th><th>오류점검</th><th>학년교육과정(Ⅰ~Ⅴ) 바로 제작</th></tr></thead>
-  <tbody>
-   ${ev.byGrade.map(g=>{
-    const pick=id=>g.items.find(x=>x.id===id);
-    const pill=it=>`<span class="pill ${it.state}">${it.state==="ok"?"충족":it.state==="warn"?"확인":"오류"}</span>`;
-    const isOn=g.grade===curGradeStr();
-    return `<tr style="${isOn?"background:#edf3fb;font-weight:700":""}">
-     <td><button type="button" class="btn sm ${isOn?"navy":"sub"}" data-switch-grade="${g.grade}">${g.grade}학년</button></td>
-     <td>${g.classCount}반</td>
-     <td><b>${g.planSum}시간</b></td>
-     <td>${pill(pick("autonomy"))}</td>
-     <td>${pill(pick("creative"))}</td>
-     <td><b>${g.safety.totalActual}/51</b></td>
-     <td>${pill(pick("topics"))}</td>
-     <td><span class="pill ${g.statusClass}">${g.statusText}</span></td>
-     <td>
-      <div class="exp-row" style="justify-content:center">
-       <button type="button" class="btn sm hwpx" data-grade-hwpx="${g.grade}">HWPX</button>
-       <button type="button" class="btn sm xlsx" data-grade-xlsx="${g.grade}">엑셀</button>
-       <button type="button" class="btn sm pdf" data-grade-pdf="${g.grade}">PDF</button>
-      </div>
-     </td>
-    </tr>`;
-   }).join("")}
-  </tbody>
- </table></div>
-
- <div class="grid2">
-  <div class="card white">
-   <div class="card-title">
-    <h3>${curEv.grade}학년 편성·오류 점검 상세</h3>
-    ${exportBarHtml("curriculum")}
-   </div>
-   <ul class="check-list">
-    ${curEv.items.map(it=>`<li data-goto="${it.tab}">
-     <div>
-      <span class="pill ${it.state}">${it.state==="ok"?"충족":it.state==="warn"?"확인":"오류"}</span>
-      <b style="margin-left:6px">${esc(it.name)}</b>
-      <div class="small" style="margin-top:2px">${esc(it.msg)}</div>
-     </div>
-     <span class="small">이동 →</span>
-    </li>`).join("")}
-   </ul>
-  </div>
-
-  <div class="card">
-   <div class="card-title"><h3>스쿨마스터 핵심 메뉴 바로가기</h3></div>
-   ${ev.conflicts.length
-    ?`<div class="notice">⚠ 전교 전담·특별실 충돌 ${ev.conflicts.length}건 발생<ul style="margin:6px 0 0;padding-left:18px">${ev.conflicts.slice(0,8).map(c=>`<li>${esc(c)}</li>`).join("")}</ul></div>`
-    :`<div class="notice ok">✔ 전교 ${ev.totalClasses}개 학급의 전담교사·특별실 시간표에 충돌이 없습니다.</div>`}
-   <div class="grid2" style="margin-top:12px">
-    <button type="button" class="btn navy" data-goto="2">시수 편성·자율시간</button>
-    <button type="button" class="btn navy" data-goto="3">전담·특별실 시간표</button>
-    <button type="button" class="btn sub" data-goto="4">창체(3영역) 편성</button>
-    <button type="button" class="btn sub" data-goto="5">안전 51차시·범교과</button>
-    <button type="button" class="btn sub" data-goto="6">진도표·프로젝트</button>
-    <button type="button" class="btn" data-goto="7">학년교육과정(Ⅰ~Ⅴ) 제작</button>
-   </div>
-  </div>
- </div>`;
+function stepFooterHtml(curIdx){
+ const prev=curIdx>0?`<button type="button" class="btn sub" data-goto="${curIdx-1}">← 이전: ${TABS[curIdx-1].label}</button>`:`<span></span>`;
+ const next=curIdx<TABS.length-1?`<button type="button" class="btn navy" data-goto="${curIdx+1}">다음: ${TABS[curIdx+1].label} →</button>`:`<span></span>`;
+ return `<div class="flex-between" style="margin-top:24px;padding-top:16px;border-top:1px solid var(--line)">${prev}${next}</div>`;
 }
 
-/* ---------- 탭 1: 기본정보 · 전교 학급 구성 · 자료 투입구 ---------- */
+/* ---------- 1단계: 학교 기본정보 · 전교 학급 구성 · 원클릭 통합 자료 투입구 ---------- */
 function renderInfoTab(){
  const sc=S.school;
  return `<div class="page-head">
   <div>
-   <h2><span class="step-no">2.</span> 학교 기본정보 · 학급 일괄 구성 · 자료 투입구</h2>
-   <p class="hint">학교 기본정보와 학기 기간을 설정하고, HWPX·엑셀·JSON(학년별 취합) 파일을 끌어다 넣어 바로 반영할 수 있습니다.</p>
+   <h2><span class="step-no">1단계.</span> 학교 기본정보 · 통합 자료 투입구</h2>
+   <p class="hint">왼쪽에 학교 정보를 직접 단계별로 입력하거나, 오른쪽 <b>통합 자료 투입구</b>에 엑셀(.xlsx)·한글(.hwpx) 파일을 넣으면 1~6단계 항목을 한꺼번에 자동으로 채워줍니다.</p>
   </div>
   <div class="page-tools">
    <button type="button" class="btn sub sm" id="exportJsonBtn">전체 JSON 백업</button>
-   <button type="button" class="btn navy sm" id="mergeJsonBtn">학년·학급 JSON 취합(병합)</button>
+   <button type="button" class="btn navy sm" id="mergeJsonBtn">학년·학급 JSON 취합</button>
    <input type="file" id="mergeJsonInput" accept=".json" multiple style="display:none">
   </div>
  </div>
 
  <div class="grid2">
   <div class="card">
-   <h3 style="margin-top:0">학교 기본정보 & 교육비전</h3>
+   <h3 style="margin-top:0">학교 기본정보 & 교육 방향 (직접 입력)</h3>
    <div class="grid2">
-    <div><label>학교명</label><input data-school="name" value="${esc(sc.name)}"></div>
+    <div><label>학교명</label><input data-school="name" value="${esc(sc.name)}" placeholder="예: 경운초등학교"></div>
     <div><label>학년도</label><input data-school="year" type="number" value="${sc.year}"></div>
    </div>
    <label>학교 교육비전</label>
    <input data-school="vision" value="${esc(sc.vision||"")}" placeholder="예: 배움의 빛을 따뜻하게 나누고 미래를 열어가는 행복한 학교">
+   <label>학교 교육 중점 (4개 지표)</label>
    <div class="grid2">
-    <div><label>1학기 시작일</label><input data-school="sem1Start" type="date" value="${sc.sem1Start}"></div>
-    <div><label>1학기 종료일</label><input data-school="sem1End" type="date" value="${sc.sem1End}"></div>
-    <div><label>2학기 시작일</label><input data-school="sem2Start" type="date" value="${sc.sem2Start}"></div>
-    <div><label>2학기 종료일</label><input data-school="sem2End" type="date" value="${sc.sem2End}"></div>
+    ${[0,1,2,3].map(i=>`<input data-pillar="${i}" value="${esc((sc.pillars||[])[i]||"")}" placeholder="교육지표 ${i+1}">`).join("")}
    </div>
-   <h3>전교 학급 수 원클릭 일괄 구성</h3>
-   <p class="small">각 학년 학급 수를 입력하고 적용하면 학년별 학급이 자동 생성·정리됩니다(기존 작성 학급은 보존).</p>
+
+   <h3>전교 학급 수 일괄 구성 (1~6학년)</h3>
+   <p class="small">학년별 반 수를 지정하면 학급이 자동 생성·정리됩니다. (이미 입력한 학급 자료는 보존)</p>
    <div class="grid6">
-    ${GRADES.map(g=>`<div><label style="text-align:center">${g}학년 반 수</label>
+    ${GRADES.map(g=>`<div><label style="text-align:center">${g}학년</label>
      <input data-grade-count="${g}" type="number" min="1" max="15" value="${classesOfGrade(g).length}" style="text-align:center"></div>`).join("")}
    </div>
    <div style="margin-top:10px">
@@ -154,40 +54,117 @@ function renderInfoTab(){
    </div>
   </div>
 
-  <div class="card">
-   <h3 style="margin-top:0">자료 투입구 (HWPX · XLSX · DOCX · JSON 취합)</h3>
+  <div class="card white">
+   <h3 style="margin-top:0">통합 자료 투입구 (1~6단계 한꺼번에 자동 입력)</h3>
+   <p class="small">학교 시수편성 엑셀(<b>.xlsx</b>), 학년교육과정 한글(<b>.hwpx</b>), 워드(<b>.docx</b>), 백업(<b>.json</b>)을 여러 개 동시에 넣을 수 있습니다. 학교명·학급조직·학사일정·현장체험·교과시수·자율시간·범교과·학년특색을 자동 인식해 각 단계에 분배합니다.</p>
    <div id="drop">
-    <div><b>한글(.hwpx) · 엑셀(.xlsx) · 워드(.docx) · 취합(.json)</b><br>여기로 끌어다 놓거나 파일을 선택하세요</div>
+    <div><b>한글(.hwpx) · 엑셀(.xlsx) · 워드(.docx) · 취합(.json)</b><br>여기로 끌어다 놓거나 파일을 선택하세요 (복수 파일 가능)</div>
     <button type="button" class="btn" id="pickFileBtn">파일 선택하기</button>
     <input type="file" id="fileInput" multiple style="display:none">
    </div>
-   <label>또는 학사일정·범교과 텍스트 붙여넣기</label>
-   <textarea id="pasteText" placeholder="예) 2026-04-17 봄 현장체험학습&#10;인성교육 8시간, 환경·지속가능발전교육 6시간">${esc(intakeText)}</textarea>
+   <label>또는 주요 정보 텍스트 붙여넣기 (학사일정·시수·범교과 등)</label>
+   <textarea id="pasteText" placeholder="예) 2026학년도 4학년&#10;2026-04-17 봄 현장체험학습&#10;인성교육 8시간, 환경·지속가능발전교육 6시간">${esc(intakeText)}</textarea>
    <div class="inline-row" style="margin-top:8px">
-    <button type="button" class="btn" id="parsePasteBtn">텍스트 자동 해석</button>
-    <button type="button" class="btn sub" id="sampleIntakeBtn">예시 텍스트 넣기</button>
+    <button type="button" class="btn" id="parsePasteBtn">붙여넣은 내용 자동 분배</button>
+    <button type="button" class="btn sub" id="sampleIntakeBtn">예시 텍스트 넣어보기</button>
    </div>
-   ${intakeFiles.length?`<div class="log"><b>파일 처리 결과</b><ul>${intakeFiles.slice(-8).map(f=>`<li>${f.ok?"✔":f.ok===false?"✘":"⏳"} <b>${esc(f.name)}</b> — ${esc(f.status)}</li>`).join("")}</ul></div>`:""}
-   ${S.intakeLog.length?`<div class="log"><b>해석 기록</b><ul>${S.intakeLog.slice(-10).map(x=>`<li>${x}</li>`).join("")}</ul></div>`:""}
+   ${intakeFiles.length?`<div class="log"><b>투입 파일 처리 현황</b><ul>${intakeFiles.slice(-8).map(f=>`<li>${f.ok?"✔":f.ok===false?"✘":"⏳"} <b>${esc(f.name)}</b> — ${esc(f.status)}</li>`).join("")}</ul></div>`:""}
+   ${S.intakeLog.length?`<div class="log"><b>단계별 자동 분배 기록</b><ul>${S.intakeLog.slice(-10).map(x=>`<li>${x}</li>`).join("")}</ul></div>`:""}
   </div>
  </div>
 
- <div class="card" style="margin-top:18px">
-  <div class="card-title"><h3>선택적 개인 Gemini API 키 (오프라인 기본 동작 · 키는 브라우저에만 보관)</h3></div>
-  <div class="grid3">
-   <div><label>Gemini API 키 ${geminiKey()?'<span class="good">(저장됨)</span>':''}</label>
-    <input id="geminiKey" type="password" placeholder="${geminiKey()?"저장됨 — 변경 시 새 키 입력":"AIza..."}"></div>
-   <div><label>모델 이름</label><input id="geminiModel" value="${esc(geminiModel())}"></div>
-   <div style="display:flex;align-items:flex-end;gap:6px">
-    <button type="button" class="btn sub" id="saveGeminiBtn">저장</button>
-    <button type="button" class="btn danger sm" id="delGeminiBtn">삭제</button>
-   </div>
-  </div>
-  ${geminiMsg?`<p class="small" style="margin:6px 0 0">${esc(geminiMsg)}</p>`:""}
- </div>`;
+ ${stepFooterHtml(0)}`;
 }
 
-/* ---------- 탭 2: 시수 · 학사일정 · 학교자율시간 ---------- */
+/* ---------- 2단계: 연간 학사일정 · 행사 · 단축/연장수업 · 현장체험학습 ---------- */
+function renderScheduleTab(){
+ const sc=S.school, g=curGradeStr(), gd=curGradeObj(), doc=gd.curriculumDoc;
+ const allHol=[...holidaysInRange(sc.sem1Start,sc.sem1End),...holidaysInRange(sc.sem2Start,sc.sem2End)];
+ const evRows=[...sc.events.map((e,idx)=>({...e,idx,auto:false})),...allHol.map(h=>({...h,auto:true}))]
+  .sort((a,b)=>a.date.localeCompare(b.date));
+ const repCls=classesOfGrade(g)[0]||curClass();
+ const ann1=getAnnualData(repCls,1), ann2=getAnnualData(repCls,2);
+
+ return `<div class="page-head">
+  <div>
+   <h2><span class="step-no">2단계.</span> 연간 학사일정 · 행사 · 단축/연장 · 현장체험학습</h2>
+   <p class="hint">1·2학기 기간과 학교 행사, 휴업일, 단축·연장수업일을 입력하면 모든 학년의 수업일수와 확보 시수가 자동 계산됩니다.</p>
+  </div>
+  <div class="page-tools">${exportBarHtml("events")}</div>
+ </div>
+
+ <div class="card" style="margin-bottom:16px">
+  <h3 style="margin-top:0">학기 기간 설정 (2026~2028 공휴일·대체공휴일 자동 반영)</h3>
+  <div class="grid4">
+   <div><label>1학기 시작일</label><input data-school="sem1Start" type="date" value="${sc.sem1Start}"></div>
+   <div><label>1학기 종료일</label><input data-school="sem1End" type="date" value="${sc.sem1End}"></div>
+   <div><label>2학기 시작일</label><input data-school="sem2Start" type="date" value="${sc.sem2Start}"></div>
+   <div><label>2학기 종료일</label><input data-school="sem2End" type="date" value="${sc.sem2End}"></div>
+  </div>
+  <p class="small" style="margin:8px 0 0">현재 ${g}학년 기준: 1학기 수업일 <b>${ann1.lessons.length}일</b> (확보 ${ann1.cap}시간) · 2학기 수업일 <b>${ann2.lessons.length}일</b> (확보 ${ann2.cap}시간) · 연간 총 <b>${ann1.lessons.length+ann2.lessons.length}일</b></p>
+ </div>
+
+ <div class="grid2">
+  <div class="card">
+   <h3 style="margin-top:0">전교 학사일정 (행사 · 전일행사 · 휴업일 · 공휴일)</h3>
+   <div class="inline-row" style="margin-bottom:8px">
+    <input id="evDate" type="date" style="width:145px">
+    <input id="evName" placeholder="행사·일정명" style="flex:1;min-width:120px">
+    <select id="evType" style="width:110px"><option>행사</option><option>전일행사</option><option>휴업일</option></select>
+    <button type="button" class="btn sm" id="addEventBtn">추가</button>
+   </div>
+   <div class="tbl-wrap" style="max-height:310px;overflow:auto"><table>
+    <thead><tr><th>날짜</th><th>요일</th><th>일정명</th><th>구분</th><th>삭제</th></tr></thead>
+    <tbody>
+     ${evRows.map(e=>`<tr><td>${e.date}</td><td>${"일월화수목금토"[dowOf(e.date)]}</td><td class="left">${esc(e.name)}</td>
+      <td>${e.type}${e.auto?"(자동)":""}</td>
+      <td>${e.auto?"-":`<button type="button" class="btn sm sub" data-del-event="${e.idx}">삭제</button>`}</td></tr>`).join("")}
+    </tbody>
+   </table></div>
+  </div>
+
+  <div class="card">
+   <h3 style="margin-top:0">단축·연장수업일 지정</h3>
+   <p class="small">단축일은 뒷교시가 제외되고, 연장일은 보충 교시가 추가되어 연간시간표와 진도 날짜에 자동 반영됩니다.</p>
+   <div class="inline-row" style="margin-bottom:8px">
+    <input id="adjDate" type="date" style="width:145px">
+    <input id="adjPeriods" type="number" min="1" max="8" placeholder="교시(예:4)" style="width:95px">
+    <input id="adjReason" placeholder="사유(예: 공개수업)" style="flex:1;min-width:110px">
+    <button type="button" class="btn sm" id="addAdjBtn">지정</button>
+   </div>
+   <div class="tbl-wrap" style="max-height:310px;overflow:auto"><table>
+    <thead><tr><th>날짜</th><th>교시</th><th>사유</th><th>삭제</th></tr></thead>
+    <tbody>
+     ${(sc.dayAdjustments||[]).map((a,i)=>`<tr><td>${a.date}</td><td><b>${a.periods}교시</b></td><td class="left">${esc(a.reason||"")}</td>
+      <td><button type="button" class="btn sm sub" data-del-adj="${i}">삭제</button></td></tr>`).join("")||'<tr><td colspan="4">지정된 단축·연장수업일이 없습니다.</td></tr>'}
+    </tbody>
+   </table></div>
+  </div>
+ </div>
+
+ <div class="card" style="margin-top:16px">
+  <h3 style="margin-top:0">${g}학년 현장체험학습 운영 계획 (Ⅳ-4장 반영)</h3>
+  <div class="inline-row" style="margin-bottom:8px">
+   <input id="ftDate" type="date" style="width:145px">
+   <input id="ftPlace" placeholder="장소" style="width:160px">
+   <input id="ftTheme" placeholder="학습주제" style="flex:1;min-width:160px">
+   <input id="ftHours" placeholder="시수(예: 6시간)" style="width:120px">
+   <button type="button" class="btn sm" id="addFtBtn">추가</button>
+  </div>
+  <div class="tbl-wrap"><table>
+   <thead><tr><th>횟수</th><th>학습 날짜</th><th>장소</th><th>학습주제</th><th>시수운영</th><th>이동</th><th>삭제</th></tr></thead>
+   <tbody>
+    ${(doc.fieldTrips||[]).map((f,i)=>`<tr><td>${i+1}회</td><td>${esc(f.date)}</td><td>${esc(f.place)}</td><td class="left">${esc(f.theme)}</td>
+     <td>${esc(f.hours)}</td><td>${esc(f.transport||"전세버스")}</td>
+     <td><button type="button" class="btn sm sub" data-del-ft="${i}">삭제</button></td></tr>`).join("")||'<tr><td colspan="7">등록된 현장체험학습이 없습니다.</td></tr>'}
+   </tbody>
+  </table></div>
+ </div>
+
+ ${stepFooterHtml(1)}`;
+}
+
+/* ---------- 3단계: 학년 시수 편성 · 학교자율시간 · 교과서 출판사 ---------- */
 function renderPlanTab(){
  const g=curGradeStr(), gd=curGradeObj(), cls=curClass(), sem=curSem();
  const preset=GRADE_PRESETS_2022[g], pair=bandPairOf(g), bStd=BAND_STANDARDS_2022[bandKeyOf(g)];
@@ -197,15 +174,10 @@ function renderPlanTab(){
  const annSum=plan1Sum+plan2Sum, baseSum=gd.subjects.reduce((a,s)=>a+(+s.base||0),0);
  const activeAnn=sem===1?ann1:ann2;
 
- // 학사일정 + 공휴일
- const allHol=[...holidaysInRange(S.school.sem1Start,S.school.sem1End),...holidaysInRange(S.school.sem2Start,S.school.sem2End)];
- const evRows=[...S.school.events.map((e,idx)=>({...e,idx,auto:false})),...allHol.map(h=>({...h,auto:true}))]
-  .sort((a,b)=>a.date.localeCompare(b.date));
-
  return `<div class="page-head">
   <div>
-   <h2><span class="step-no">3.</span> ${g}학년 시수 편성 · 학교자율시간 · 학사일정</h2>
-   <p class="hint">2022 개정 교육과정 기준 시수 대비 ±20% 자율화 증감율과 학년군(${pair[0]}~${pair[1]}학년군) 총량을 자동 검증합니다.</p>
+   <h2><span class="step-no">3단계.</span> ${g}학년 시수 편성 · 학교자율시간 · 교과서 출판사</h2>
+   <p class="hint">2022 개정 교육과정 기준 시수 대비 ±20% 자율화 증감율과 학년군(${pair[0]}~${pair[1]}학년군) 2년 총량을 편성합니다.</p>
   </div>
   <div class="page-tools">
    <button type="button" class="btn sub sm" id="resetGradePreset">${g}학년 2022 표준 초기화</button>
@@ -259,17 +231,15 @@ function renderPlanTab(){
   <input data-auto-f="desc" value="${esc(gd.autonomy.desc||"")}" placeholder="예: 온라인 협업, 데이터 리터러시, 지역 안전·생태 탐구">
  </div>`:""}
 
- <h3>${g}학년 교과·창체 시수 배당표 (자율화 증감율 자동 검증)</h3>
+ <h3>${g}학년 교과·창체 시수 배당표 (자율화 증감율)</h3>
  <div class="tbl-wrap"><table>
-  <thead><tr><th>영역</th><th>교과</th><th>2022 기준</th><th>1학기 계획</th><th>2학기 계획</th><th>연간 배당</th><th>증감(율)</th><th>주당 시수</th><th>${sem}학기 전개</th><th>편차</th></tr></thead>
+  <thead><tr><th>영역</th><th>교과</th><th>2022 기준</th><th>1학기 계획</th><th>2학기 계획</th><th>연간 배당</th><th>증감(율)</th><th>주당 시수</th><th>${sem}학기 전개</th><th>출판사</th></tr></thead>
   <tbody>
    ${gd.subjects.map((s,idx)=>{
     const ann=(+s.plan1||0)+(+s.plan2||0), diff=ann-(+s.base||0);
     const pct=s.base>0?((diff/s.base)*100):0;
     const over=s.base>0&&Math.abs(pct)>20.01;
     const deployed=activeAnn.counts[s.name]||0;
-    const termPlan=sem===1?(+s.plan1||0):(+s.plan2||0);
-    const tDiff=deployed-termPlan;
     return `<tr>
      <td>${esc(s.group||"교과")}</td>
      <td class="left"><b>${esc(s.name)}</b></td>
@@ -280,7 +250,10 @@ function renderPlanTab(){
      <td class="${over?"bad":diff!==0?"warn-txt":"good"}">${s.base>0?`${diff>0?"+":""}${diff} (${pct>0?"+":""}${pct.toFixed(1)}%)`:"+자율"}</td>
      <td><input data-subj="${idx}" data-k="weekly" type="number" min="0" max="15" value="${s.weekly}"></td>
      <td>${deployed}</td>
-     <td class="${tDiff===0?"good":"bad"}">${tDiff>0?"+":""}${tDiff}</td>
+     <td><select data-pub-idx="${idx}" style="min-width:110px">
+      <option value="">미선택</option>
+      ${PUBLISHER_OPTIONS.map(o=>`<option value="${esc(o)}" ${s.publisher===o?"selected":""}>${esc(o)}</option>`).join("")}
+     </select></td>
     </tr>`;
    }).join("")}
    <tr class="sum-row">
@@ -288,12 +261,12 @@ function renderPlanTab(){
     <td>${annSum-baseSum>=0?"+":""}${annSum-baseSum}</td>
     <td>${gd.subjects.reduce((a,s)=>a+(+s.weekly||0),0)}</td>
     <td>${Object.values(activeAnn.counts).reduce((a,b)=>a+b,0)}</td>
-    <td>${Object.values(activeAnn.counts).reduce((a,b)=>a+b,0)-(sem===1?plan1Sum:plan2Sum)}</td>
+    <td>-</td>
    </tr>
   </tbody>
  </table></div>
 
- <h3>${pair[0]}~${pair[1]}학년군 2년 총량 점검 (전교 ${pair[0]}·${pair[1]}학년 실시간 연동)</h3>
+ <h3>${pair[0]}~${pair[1]}학년군 2년 총량 시수표</h3>
  <div class="tbl-wrap"><table>
   <thead><tr><th>교과</th><th>${pair[0]}학년 연간</th><th>${pair[1]}학년 연간</th><th>학년군 합계</th><th>2022 학년군 기준</th><th>편차</th></tr></thead>
   <tbody>
@@ -308,52 +281,15 @@ function renderPlanTab(){
   </tbody>
  </table></div>
 
- <div class="grid2" style="margin-top:18px">
-  <div class="card">
-   <div class="card-title"><h3>전교 학사일정 (2026~2028 공휴일 자동)</h3>${exportBarHtml("events")}</div>
-   <div class="inline-row" style="margin-bottom:8px">
-    <input id="evDate" type="date" style="width:150px">
-    <input id="evName" placeholder="행사명" style="flex:1;min-width:130px">
-    <select id="evType" style="width:110px"><option>행사</option><option>전일행사</option><option>휴업일</option></select>
-    <button type="button" class="btn sm" id="addEventBtn">추가</button>
-   </div>
-   <div class="tbl-wrap" style="max-height:290px;overflow:auto"><table>
-    <thead><tr><th>날짜</th><th>요일</th><th>일정명</th><th>구분</th><th>삭제</th></tr></thead>
-    <tbody>
-     ${evRows.map(e=>`<tr><td>${e.date}</td><td>${"일월화수목금토"[dowOf(e.date)]}</td><td class="left">${esc(e.name)}</td>
-      <td>${e.type}${e.auto?"(자동)":""}</td>
-      <td>${e.auto?"-":`<button type="button" class="btn sm sub" data-del-event="${e.idx}">삭제</button>`}</td></tr>`).join("")}
-    </tbody>
-   </table></div>
-  </div>
-
-  <div class="card">
-   <h3 style="margin-top:0">단축·연장수업일 지정</h3>
-   <p class="small">단축일은 뒷교시가 제외되고, 연장일은 지정한 과목이 추가되어 연간시간표와 진도 날짜에 즉시 반영됩니다.</p>
-   <div class="inline-row" style="margin-bottom:8px">
-    <input id="adjDate" type="date" style="width:150px">
-    <input id="adjPeriods" type="number" min="1" max="8" placeholder="교시(예:4)" style="width:95px">
-    <input id="adjReason" placeholder="사유(예: 공개수업)" style="flex:1;min-width:120px">
-    <button type="button" class="btn sm" id="addAdjBtn">지정</button>
-   </div>
-   <div class="tbl-wrap" style="max-height:290px;overflow:auto"><table>
-    <thead><tr><th>날짜</th><th>교시</th><th>사유</th><th>삭제</th></tr></thead>
-    <tbody>
-     ${(S.school.dayAdjustments||[]).map((a,i)=>`<tr><td>${a.date}</td><td><b>${a.periods}교시</b></td><td class="left">${esc(a.reason||"")}</td>
-      <td><button type="button" class="btn sm sub" data-del-adj="${i}">삭제</button></td></tr>`).join("")||'<tr><td colspan="4">지정된 단축·연장수업일이 없습니다.</td></tr>'}
-    </tbody>
-   </table></div>
-  </div>
- </div>`;
+ ${stepFooterHtml(2)}`;
 }
 
-/* ---------- 탭 3: 시간표 · 전담교사 실시간 매트릭스 · 특별실 · 연간/주간 ---------- */
+/* ---------- 4단계: 시간표 · 전담교사 · 특별실 · 연간/주간시간표 ---------- */
 function renderTimetableTab(){
  const cls=curClass(), gd=curGradeObj(), sem=curSem(), cs=curClassSem(cls,sem);
  const mode=subTab.timetable||"class";
  const conflicts=allSchoolConflicts(sem);
  const maxP=Math.max(...gd.periods,5);
-
  const usedWeekly=name=>{let n=0;cs.timetable.forEach(r=>r.forEach(v=>{if(v===name)n++;}));return n;};
 
  let bodyHtml="";
@@ -400,7 +336,7 @@ function renderTimetableTab(){
      </select>
     </div>
    </div>
-   <div class="small" style="margin-top:8px">과목을 끌어다 놓거나 클릭 후 칸을 누르세요. 칸끼리 드래그하면 맞바꾸기됩니다. 전담·특별실 모드에서 칸을 누르면 즉시 지정/해제됩니다.</div>
+   <div class="small" style="margin-top:8px">과목을 끌어다 놓거나 클릭 후 칸을 누르세요. 칸끼리 드래그하면 맞바꾸기됩니다.</div>
   </div>
   <div class="ttwrap">
    <div>
@@ -496,10 +432,7 @@ function renderTimetableTab(){
  }else if(mode==="weekly"){
   const ann=getAnnualData(cls,sem);
   const mondays=[];
-  ann.lessons.forEach(l=>{
-   const mon=addDaysStr(l.date,-l.day);
-   if(!mondays.includes(mon))mondays.push(mon);
-  });
+  ann.lessons.forEach(l=>{const mon=addDaysStr(l.date,-l.day);if(!mondays.includes(mon))mondays.push(mon);});
   const selWeek=subTab.weekStart&&mondays.includes(subTab.weekStart)?subTab.weekStart:(mondays[0]||semRange(sem)[0]);
   bodyHtml=`<div class="card-title">
     <div class="inline-row">
@@ -515,8 +448,8 @@ function renderTimetableTab(){
 
  return `<div class="page-head">
   <div>
-   <h2><span class="step-no">4.</span> 시간표 · 전담교사 · 특별실 · 주간학습안내</h2>
-   <p class="hint">전교 전담교사와 특별실의 실시간 시간표를 확인하고, 충돌 없이 학급 시간표를 구성합니다.</p>
+   <h2><span class="step-no">4단계.</span> 시간표 · 전담교사 · 특별실 · 주간학습안내</h2>
+   <p class="hint">전교 전담교사와 특별실의 실시간 시간표를 확인하고, 충돌 없이 학급 시간표를 편성합니다.</p>
   </div>
   <div class="page-tools">${exportBarHtml("classes")}</div>
  </div>
@@ -529,73 +462,6 @@ function renderTimetableTab(){
   <button type="button" class="${mode==="annual"?"on":""}" data-subtab="timetable:annual">연간시간표 전개</button>
   <button type="button" class="${mode==="weekly"?"on":""}" data-subtab="timetable:weekly">주간학습안내</button>
  </div>
- ${bodyHtml}`;
-}
-
-/* ---------- 탭 4: 창의적 체험활동 (2022 개정 3영역) ---------- */
-function renderCreativeTab(){
- const g=curGradeStr(), gd=curGradeObj(), cr=gd.creative;
- const crSubj=gd.subjects.find(s=>s.name==="창체");
- const target1=crSubj?+crSubj.plan1||0:0, target2=crSubj?+crSubj.plan2||0:0, targetAll=target1+target2;
- const s1=cr.domains.reduce((a,d)=>a+(+d.sem1||0),0), s2=cr.domains.reduce((a,d)=>a+(+d.sem2||0),0), sAll=s1+s2;
- const match=(sAll===targetAll);
-
- return `<div class="page-head">
-  <div>
-   <h2><span class="step-no">5.</span> ${g}학년 창의적 체험활동 (2022 개정 3영역)</h2>
-   <p class="hint">자율·자치활동, 동아리활동, 진로활동 3개 영역의 학기별 배당 시수와 연간 운영 계획을 손쉽게 편성합니다.</p>
-  </div>
-  <div class="page-tools">${exportBarHtml("creative")}</div>
- </div>
-
- <div class="notice ${match?"ok":"warn"}">
-  ${match?`✔ 창체 3영역 합계(${sAll}시간)가 ${g}학년 창체 배당 시수(${targetAll}시간)와 정확히 일치합니다.`
-   :`⚠ 창체 3영역 합계(${sAll}시간) ≠ ${g}학년 창체 배당 시수(${targetAll}시간: 1학기 ${target1} / 2학기 ${target2}) — 아래 시수를 조정하세요.`}
- </div>
-
- <h3>1. 3영역 편제와 시간 배당</h3>
- <div class="tbl-wrap"><table>
-  <thead><tr><th>영역</th><th>1학기 시수</th><th>2학기 시수</th><th>연간 총계</th><th>주요 활동 내용 (세부영역)</th></tr></thead>
-  <tbody>
-   ${cr.domains.map((d,idx)=>`<tr>
-    <td><b>${esc(d.name)}</b></td>
-    <td><input data-cr-dom="${idx}:sem1" type="number" min="0" value="${d.sem1}"></td>
-    <td><input data-cr-dom="${idx}:sem2" type="number" min="0" value="${d.sem2}"></td>
-    <td><b>${(+d.sem1||0)+(+d.sem2||0)}시간</b></td>
-    <td class="left"><input data-cr-dom="${idx}:detail" value="${esc(d.detail||"")}" style="text-align:left"></td>
-   </tr>`).join("")}
-   <tr class="sum-row"><td>합계 (목표: ${target1} / ${target2} / ${targetAll})</td><td>${s1}</td><td>${s2}</td><td>${sAll}시간</td><td>-</td></tr>
-  </tbody>
- </table></div>
-
- <div class="card" style="margin-top:16px">
-  <div class="card-title"><h3>2. 창체 연간 운영 계획 (세부 활동)</h3>
-   <span class="small">예시 활동 칩을 클릭하면 바로 추가됩니다.</span>
-  </div>
-  <div style="margin-bottom:10px">
-   ${CREATIVE_DOMAINS.map(cd=>`<div style="margin-bottom:4px"><b class="small">${cd.name}:</b>
-    ${cd.samples.map(sm=>`<button type="button" class="btn sm sub" style="margin:2px" data-cr-sample="${cd.id}|${esc(sm)}">+ ${esc(sm)}</button>`).join("")}
-   </div>`).join("")}
-  </div>
-  <div class="inline-row" style="margin-bottom:10px">
-   <select id="crSem" style="width:95px"><option value="1">1학기</option><option value="2">2학기</option></select>
-   <input id="crMonth" placeholder="월(예: 4월)" style="width:90px">
-   <select id="crDom" style="width:140px">${CREATIVE_DOMAINS.map(d=>`<option value="${d.id}">${d.name}</option>`).join("")}</select>
-   <input id="crTitle" placeholder="세부 활동명" style="flex:1;min-width:160px">
-   <input id="crHours" type="number" min="1" max="40" value="2" style="width:80px">
-   <input id="crNote" placeholder="비고" style="width:110px">
-   <button type="button" class="btn sm" id="addCrActBtn">활동 추가</button>
-  </div>
-  <div class="tbl-wrap"><table>
-   <thead><tr><th>학기</th><th>월</th><th>영역</th><th>활동 내용</th><th>시수</th><th>비고</th><th>삭제</th></tr></thead>
-   <tbody>
-    ${(cr.activities||[]).map((a,idx)=>{
-     const dObj=CREATIVE_DOMAINS.find(x=>x.id===a.domain);
-     return `<tr><td>${a.sem}학기</td><td>${esc(a.month)}</td><td>${esc(dObj?dObj.name:a.domain)}</td>
-      <td class="left">${esc(a.title)}</td><td><b>${a.hours}</b></td><td>${esc(a.note||"")}</td>
-      <td><button type="button" class="btn sm sub" data-del-cract="${idx}">삭제</button></td></tr>`;
-    }).join("")||'<tr><td colspan="7">활동을 추가하거나 위 예시 칩을 클릭하세요.</td></tr>'}
-   </tbody>
-  </table></div>
- </div>`;
+ ${bodyHtml}
+ ${stepFooterHtml(3)}`;
 }
