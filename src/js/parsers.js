@@ -1,9 +1,100 @@
-/* ---------- 스마트 통합 자료 투입구 (HWPX · XLSX · DOCX · JSON · 텍스트 일괄 자동 분배) ---------- */
+/* ---------- 스마트 통합 자료 투입구 & Gemini API 연동 ---------- */
 const GEMINI_KEY_STORE="dample-gemini-key", GEMINI_MODEL_STORE="dample-gemini-model";
-let geminiMsg="";
+let geminiMsg="", geminiBusy=false;
 
 function geminiKey(){try{return localStorage.getItem(GEMINI_KEY_STORE)||"";}catch(e){return "";}}
-function geminiModel(){try{return localStorage.getItem(GEMINI_MODEL_STORE)||"gemini-flash-latest";}catch(e){return "gemini-flash-latest";}}
+function geminiModel(){try{return localStorage.getItem(GEMINI_MODEL_STORE)||"gemini-2.5-flash";}catch(e){return "gemini-2.5-flash";}}
+
+async function callGemini(prompt,opts={}){
+ const key=geminiKey();
+ if(!key)throw new Error("Gemini API 키가 설정되지 않았습니다. 상단 [API 설정]에서 키를 저장해 주세요.");
+ const model=(opts.model||geminiModel()||"gemini-2.5-flash").trim();
+ const ctrl=new AbortController();
+ const timer=setTimeout(()=>ctrl.abort(),30000);
+ try{
+  const body={
+   contents:[{parts:[{text:prompt}]}],
+   generationConfig:{temperature:opts.temperature??0.5}
+  };
+  if(opts.json)body.generationConfig.responseMimeType="application/json";
+  const res=await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent`,{
+   method:"POST",signal:ctrl.signal,
+   headers:{"Content-Type":"application/json","x-goog-api-key":key},
+   body:JSON.stringify(body)
+  });
+  if(!res.ok){
+   let detail="";
+   try{const j=await res.json();detail=j?.error?.message||"";}catch(e){}
+   throw new Error(`HTTP ${res.status}${detail?" — "+detail:""}`);
+  }
+  const data=await res.json();
+  const txt=data?.candidates?.[0]?.content?.parts?.map(x=>x.text||"").join("").trim()||"";
+  if(!txt)throw new Error("API 응답이 비어 있습니다.");
+  if(opts.json){
+   return JSON.parse(txt.replace(/^```(?:json)?\s*/i,"").replace(/\s*```$/,""));
+  }
+  return txt;
+ }finally{clearTimeout(timer);}
+}
+
+async function testGeminiConnection(){
+ const r=await callGemini('설명 없이 {"ok":true} JSON만 출력하라.',{json:true,temperature:0});
+ return !!(r&&r.ok);
+}
+
+/* 6단계 학년경영·평가계획 문장 생성 (샘플과 동일한 길이·어조) */
+const AI_KEYWORD_PRESETS={
+ analysis:["기초학력","자기주도학습","협력·배려","디지털·AI 활용","안전·건강","독서·토론","생태·환경"],
+ goal:["자존감·건강","자기주도·문제해결","창의·심미적 감성","존중·배려·민주시민","생태·지속가능","디지털·미래역량"],
+ priority:["개념기반 탐구","배움공책","학급자치·인성","안전 51차시","생태·환경 프로젝트","독서·인문","기초학력 보정"],
+ special:["생태·안전 협력 프로젝트","전통문화·예술 체험","AI·데이터 탐구","독서·토론 인문 교실","스포츠·건강 어울림"],
+ classFeature:["배려·함께 성장","질문·탐구 교실","자치·민주시민","배움공책·자기주도","협력 프로젝트"],
+ evaluation:["서술·논술형","실기·실습","관찰·구술","프로젝트·발표","토의·토론","포트폴리오"]
+};
+
+async function generateCurriculumSentence(kind,keywords,extra={}){
+ const g=curGradeStr(), yr=S.school.year||2027, sch=S.school.name||"초등학교";
+ const kw=String(keywords||"").trim();
+ if(!kw)throw new Error("추천 단어를 누르거나 키워드를 입력해 주세요.");
+
+ const specs={
+  analysis:{
+   desc:"학년 실태 분석의 '실태' 1문장(30~48자, 명사형/함 음절 종결 예: '~선호도가 높음')과 '시사점 및 교육과정 반영' 1문장(22~40자, 명사형 종결 예: '~강화')",
+   schema:'{"status":"실태 1문장","implication":"시사점 및 반영 1문장"}'
+  },
+  goal:{
+   desc:"학년 교육목표 1문장(30~50자, '~한다.' 종결체. 예: '자존감을 바탕으로 건강한 생활 습관을 기르고 자기주도적 문제해결 능력을 키운다.')",
+   schema:'{"text":"학년 교육목표 1문장"}'
+  },
+  priority:{
+   desc:"학년 경영 중점의 '경영 중점' 1문구(18~32자, 명사형 종결)와 '실천 내용' 1문구(22~42자, 명사형 종결)",
+   schema:'{"focus":"경영 중점 1문구","action":"실천 내용 1문구"}'
+  },
+  special:{
+   desc:`${g}학년 교육 특색 1문구(22~42자, 명사형 종결. 예: '${g}학년 특색: 배움의 즐거움을 나누는 생태·안전·디지털 협력 프로젝트')`,
+   schema:'{"text":"학년 교육 특색 1문구"}'
+  },
+  classFeature:{
+   desc:"학급 특색 1문구(18~34자, 명사형 종결. 예: '서로 배려하며 함께 성장하는 배움 공동체')",
+   schema:'{"text":"학급 특색 1문구"}'
+  },
+  evaluation:{
+   desc:`${g}학년 ${extra.subject||"교과"} 과정중심 수행평가 '핵심 성취기준·평가요소'(22~42자, 예: '[${g}학년 ${extra.subject||"국어"}] 핵심 개념 이해 및 생활 적용')와 '평가방법'(10~20자, 예: '서술형·실기·관찰평가')`,
+   schema:'{"standard":"핵심 성취기준·평가요소","method":"평가방법"}'
+  }
+ };
+ const sp=specs[kind]||specs.goal;
+ const prompt=`당신은 대한민국 초등학교 2022 개정 교육과정(${yr}학년도) 학년교육과정 작성 베테랑 교사입니다.
+학교: ${sch}, 대상: 초등학교 ${g}학년, 반영 키워드: ${kw}
+요구사항:
+- ${sp.desc}
+- 실제 초등학교 학년교육과정 공문서에 바로 넣을 수 있는 자연스럽고 간결한 어조로 작성하세요.
+- 지정된 글자 수(샘플 길이)를 반드시 지키고, 학생 개인정보나 없는 숫자를 지어내지 마세요.
+- 설명 없이 아래 JSON 형식만 출력하세요:
+${sp.schema}`;
+
+ return callGemini(prompt,{json:true,temperature:0.6});
+}
 
 async function inflateBytes(bytes,format){
  const stream=new Blob([bytes]).stream().pipeThrough(new DecompressionStream(format));

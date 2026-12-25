@@ -1704,12 +1704,103 @@ function buildRoomMatrix(roomId,sem){
 
 
 /* ===== src/js/parsers.js ===== */
-/* ---------- 스마트 통합 자료 투입구 (HWPX · XLSX · DOCX · JSON · 텍스트 일괄 자동 분배) ---------- */
+/* ---------- 스마트 통합 자료 투입구 & Gemini API 연동 ---------- */
 const GEMINI_KEY_STORE="dample-gemini-key", GEMINI_MODEL_STORE="dample-gemini-model";
-let geminiMsg="";
+let geminiMsg="", geminiBusy=false;
 
 function geminiKey(){try{return localStorage.getItem(GEMINI_KEY_STORE)||"";}catch(e){return "";}}
-function geminiModel(){try{return localStorage.getItem(GEMINI_MODEL_STORE)||"gemini-flash-latest";}catch(e){return "gemini-flash-latest";}}
+function geminiModel(){try{return localStorage.getItem(GEMINI_MODEL_STORE)||"gemini-2.5-flash";}catch(e){return "gemini-2.5-flash";}}
+
+async function callGemini(prompt,opts={}){
+ const key=geminiKey();
+ if(!key)throw new Error("Gemini API 키가 설정되지 않았습니다. 상단 [API 설정]에서 키를 저장해 주세요.");
+ const model=(opts.model||geminiModel()||"gemini-2.5-flash").trim();
+ const ctrl=new AbortController();
+ const timer=setTimeout(()=>ctrl.abort(),30000);
+ try{
+  const body={
+   contents:[{parts:[{text:prompt}]}],
+   generationConfig:{temperature:opts.temperature??0.5}
+  };
+  if(opts.json)body.generationConfig.responseMimeType="application/json";
+  const res=await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent`,{
+   method:"POST",signal:ctrl.signal,
+   headers:{"Content-Type":"application/json","x-goog-api-key":key},
+   body:JSON.stringify(body)
+  });
+  if(!res.ok){
+   let detail="";
+   try{const j=await res.json();detail=j?.error?.message||"";}catch(e){}
+   throw new Error(`HTTP ${res.status}${detail?" — "+detail:""}`);
+  }
+  const data=await res.json();
+  const txt=data?.candidates?.[0]?.content?.parts?.map(x=>x.text||"").join("").trim()||"";
+  if(!txt)throw new Error("API 응답이 비어 있습니다.");
+  if(opts.json){
+   return JSON.parse(txt.replace(/^```(?:json)?\s*/i,"").replace(/\s*```$/,""));
+  }
+  return txt;
+ }finally{clearTimeout(timer);}
+}
+
+async function testGeminiConnection(){
+ const r=await callGemini('설명 없이 {"ok":true} JSON만 출력하라.',{json:true,temperature:0});
+ return !!(r&&r.ok);
+}
+
+/* 6단계 학년경영·평가계획 문장 생성 (샘플과 동일한 길이·어조) */
+const AI_KEYWORD_PRESETS={
+ analysis:["기초학력","자기주도학습","협력·배려","디지털·AI 활용","안전·건강","독서·토론","생태·환경"],
+ goal:["자존감·건강","자기주도·문제해결","창의·심미적 감성","존중·배려·민주시민","생태·지속가능","디지털·미래역량"],
+ priority:["개념기반 탐구","배움공책","학급자치·인성","안전 51차시","생태·환경 프로젝트","독서·인문","기초학력 보정"],
+ special:["생태·안전 협력 프로젝트","전통문화·예술 체험","AI·데이터 탐구","독서·토론 인문 교실","스포츠·건강 어울림"],
+ classFeature:["배려·함께 성장","질문·탐구 교실","자치·민주시민","배움공책·자기주도","협력 프로젝트"],
+ evaluation:["서술·논술형","실기·실습","관찰·구술","프로젝트·발표","토의·토론","포트폴리오"]
+};
+
+async function generateCurriculumSentence(kind,keywords,extra={}){
+ const g=curGradeStr(), yr=S.school.year||2027, sch=S.school.name||"초등학교";
+ const kw=String(keywords||"").trim();
+ if(!kw)throw new Error("추천 단어를 누르거나 키워드를 입력해 주세요.");
+
+ const specs={
+  analysis:{
+   desc:"학년 실태 분석의 '실태' 1문장(30~48자, 명사형/함 음절 종결 예: '~선호도가 높음')과 '시사점 및 교육과정 반영' 1문장(22~40자, 명사형 종결 예: '~강화')",
+   schema:'{"status":"실태 1문장","implication":"시사점 및 반영 1문장"}'
+  },
+  goal:{
+   desc:"학년 교육목표 1문장(30~50자, '~한다.' 종결체. 예: '자존감을 바탕으로 건강한 생활 습관을 기르고 자기주도적 문제해결 능력을 키운다.')",
+   schema:'{"text":"학년 교육목표 1문장"}'
+  },
+  priority:{
+   desc:"학년 경영 중점의 '경영 중점' 1문구(18~32자, 명사형 종결)와 '실천 내용' 1문구(22~42자, 명사형 종결)",
+   schema:'{"focus":"경영 중점 1문구","action":"실천 내용 1문구"}'
+  },
+  special:{
+   desc:`${g}학년 교육 특색 1문구(22~42자, 명사형 종결. 예: '${g}학년 특색: 배움의 즐거움을 나누는 생태·안전·디지털 협력 프로젝트')`,
+   schema:'{"text":"학년 교육 특색 1문구"}'
+  },
+  classFeature:{
+   desc:"학급 특색 1문구(18~34자, 명사형 종결. 예: '서로 배려하며 함께 성장하는 배움 공동체')",
+   schema:'{"text":"학급 특색 1문구"}'
+  },
+  evaluation:{
+   desc:`${g}학년 ${extra.subject||"교과"} 과정중심 수행평가 '핵심 성취기준·평가요소'(22~42자, 예: '[${g}학년 ${extra.subject||"국어"}] 핵심 개념 이해 및 생활 적용')와 '평가방법'(10~20자, 예: '서술형·실기·관찰평가')`,
+   schema:'{"standard":"핵심 성취기준·평가요소","method":"평가방법"}'
+  }
+ };
+ const sp=specs[kind]||specs.goal;
+ const prompt=`당신은 대한민국 초등학교 2022 개정 교육과정(${yr}학년도) 학년교육과정 작성 베테랑 교사입니다.
+학교: ${sch}, 대상: 초등학교 ${g}학년, 반영 키워드: ${kw}
+요구사항:
+- ${sp.desc}
+- 실제 초등학교 학년교육과정 공문서에 바로 넣을 수 있는 자연스럽고 간결한 어조로 작성하세요.
+- 지정된 글자 수(샘플 길이)를 반드시 지키고, 학생 개인정보나 없는 숫자를 지어내지 마세요.
+- 설명 없이 아래 JSON 형식만 출력하세요:
+${sp.schema}`;
+
+ return callGemini(prompt,{json:true,temperature:0.6});
+}
 
 async function inflateBytes(bytes,format){
  const stream=new Blob([bytes]).stream().pipeThrough(new DecompressionStream(format));
@@ -3215,6 +3306,51 @@ function renderInfoTab(){
   </div>
  </div>
 
+ <div class="card" style="margin-top:16px">
+  <div class="card-title">
+   <h3 style="margin:0">처음 시작 설정 — ${curGradeStr()}학년 과목별 교과서 출판사 선택</h3>
+   <div class="inline-row">
+    <span class="small">미선택: <b>${curGradeObj().subjects.filter(s=>!s.publisher).length}과목</b></span>
+    <button type="button" class="btn sm navy" id="syncPubsAllGrades">현재 출판사를 3~6학년 동일 과목에 일괄 적용</button>
+   </div>
+  </div>
+  <p class="small" style="margin:0 0 10px">처음 시작할 때 과목별 출판사를 골라두면 3단계 시수표·5단계 진도표·8단계 학년교육과정에 자동 반영됩니다. 목록에 없는 출판사는 직접 입력할 수 있습니다.</p>
+  <div class="grid4">
+   ${curGradeObj().subjects.map((s,idx)=>{
+    const opts=["",...PUBLISHER_OPTIONS];
+    if(s.publisher&&!opts.includes(s.publisher))opts.push(s.publisher);
+    return `<div style="background:#fff;border:1px solid var(--line);border-radius:10px;padding:10px">
+     <div class="flex-between" style="margin-bottom:6px"><b>${esc(s.name)}</b><span class="small">${esc(s.group||"교과")}</span></div>
+     <select data-pub-idx="${idx}" style="min-height:34px;padding:4px 8px;margin-bottom:6px">
+      ${opts.map(o=>`<option value="${esc(o)}" ${s.publisher===o?"selected":""}>${o?esc(o):"미선택"}</option>`).join("")}
+     </select>
+     <div class="inline-row" style="gap:4px">
+      <input data-pub-custom="${idx}" placeholder="직접 입력" style="flex:1;min-height:30px;padding:3px 7px;font-size:12.5px">
+      <button type="button" class="btn sm sub" data-pub-custom-btn="${idx}">적용</button>
+     </div>
+    </div>`;
+   }).join("")}
+  </div>
+ </div>
+
+ <div class="card white" style="margin-top:16px">
+  <div class="card-title">
+   <h3 style="margin:0">AI(Gemini API) 연동 설정</h3>
+   <span class="pill ${geminiKey()?"ok":"warn"}">${geminiKey()?"API 키 연결됨":"미설정 (선택)"}</span>
+  </div>
+  <p class="small" style="margin:0 0 10px">본인의 Google Gemini API 키를 저장하면 6단계(실태분석·학년목표·경영중점·학년/학급특색·평가계획)에서 추천단어나 키워드로 교육과정 문장을 자동 생성합니다. 키는 이 브라우저에만 저장되며 JSON 백업에 포함되지 않습니다.</p>
+  <div class="grid3">
+   <div><label>Gemini API 키</label><input id="geminiKeyInp" type="password" autocomplete="off" placeholder="${geminiKey()?"저장됨 — 변경 시 새 키 입력":"AIza... 키 붙여넣기"}"></div>
+   <div><label>모델 이름</label><input id="geminiModelInp" value="${esc(geminiModel())}" placeholder="gemini-2.5-flash"></div>
+   <div style="display:flex;align-items:flex-end;gap:6px;flex-wrap:wrap">
+    <button type="button" class="btn sm navy" id="saveGeminiBtn">키 저장</button>
+    <button type="button" class="btn sm sub" id="testGeminiBtn">연결 테스트</button>
+    <button type="button" class="btn sm danger" id="delGeminiBtn">삭제</button>
+   </div>
+  </div>
+  ${geminiMsg?`<p class="small" style="margin:8px 0 0;font-weight:700">${esc(geminiMsg)}</p>`:""}
+ </div>
+
  ${stepFooterHtml(0)}`;
 }
 
@@ -3796,52 +3932,89 @@ function renderOperationTab(){
  ${stepFooterHtml(4)}`;
 }
 
+/* ---------- 6단계 AI 문장 생성 보조 박스 헬퍼 ---------- */
+function aiSentenceBoxHtml(kind,targetKey,placeholder,btnLabel="AI 문장 생성"){
+ const chips=AI_KEYWORD_PRESETS[kind]||[];
+ const inpId=`aiKw_${kind}_${targetKey}`;
+ return `<div style="background:#f6f9fe;border:1px solid #cddaf0;border-radius:9px;padding:8px 10px;margin:6px 0 10px">
+  <div style="display:flex;gap:4px;flex-wrap:wrap;align-items:center;margin-bottom:6px">
+   <span class="small" style="font-weight:800;color:var(--navy)">추천단어:</span>
+   ${chips.map(w=>`<button type="button" class="btn sm sub" style="min-height:24px;padding:1px 8px;font-size:12px" data-ai-chip="${inpId}|${esc(w)}">${esc(w)}</button>`).join("")}
+  </div>
+  <div class="inline-row" style="gap:6px">
+   <input id="${inpId}" placeholder="${esc(placeholder)}" style="flex:1;min-width:150px;min-height:32px;padding:4px 9px;font-size:13px">
+   <button type="button" class="btn sm navy" data-ai-gen="${kind}|${targetKey}|${inpId}" ${geminiBusy?"disabled":""}>${geminiBusy?"생성 중…":btnLabel}</button>
+  </div>
+ </div>`;
+}
+
 /* ---------- 6단계: 학년 경영(Ⅰ~Ⅱ장) · 역량기반 과정중심 평가(Ⅴ장) ---------- */
 function renderManageTab(){
  const g=curGradeStr(), gd=curGradeObj(), doc=gd.curriculumDoc, gClasses=classesOfGrade(g);
+ const apiConnected=!!geminiKey();
  return `<div class="page-head">
   <div>
    <h2><span class="step-no">6단계.</span> ${g}학년 경영(Ⅰ~Ⅱ장) · 역량기반 과정중심 평가(Ⅴ장)</h2>
-   <p class="hint">학년 실태분석, 교육목표·경영중점·특색, 학급 경영 조직표, 과정중심 수행평가 계획을 마무리합니다.</p>
+   <p class="hint">추천단어를 누르거나 키워드를 입력해 <b>AI 문장 생성</b>을 누르면, 실제 학년교육과정 샘플 길이(1문장)에 맞춰 바로 문장을 채워줍니다.</p>
   </div>
   <div class="page-tools">
+   <button type="button" class="btn sm ${apiConnected?"good":"sub"}" id="openApiModalBtn">${apiConnected?"✔ Gemini API 연결됨":"⚙ Gemini API 설정"}</button>
    <button type="button" class="btn sub sm" data-preview="curriculum">Ⅰ~Ⅴ장 완성 미리보기</button>
   </div>
  </div>
+
+ ${!apiConnected?`<div class="notice info" style="display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap">
+  <span>💡 <b>AI 문장 생성</b>을 쓰려면 먼저 Gemini API 키를 연결해 주세요. (키가 없어도 모든 항목을 직접 입력할 수 있습니다.)</span>
+  <button type="button" class="btn sm navy" data-open-api>API 키 연결하기</button>
+ </div>`:""}
 
  <div class="grid2">
   <div class="card">
    <h3 style="margin-top:0">Ⅰ-2. 학년 실태 분석</h3>
    ${(doc.analysis||[]).map((a,i)=>`<div style="background:#fff;border:1px solid var(--line);border-radius:9px;padding:10px;margin-bottom:8px">
     <div class="flex-between"><b>${esc(a.cat)}</b><button type="button" class="btn sm sub" data-del-ana="${i}">삭제</button></div>
+    ${aiSentenceBoxHtml("analysis",String(i),"키워드 입력 (예: 기초학력, 협력 활동)","실태·시사점 생성")}
     <label>실태</label><input data-ana="${i}:status" value="${esc(a.status)}">
     <label>시사점 및 교육과정 반영</label><input data-ana="${i}:implication" value="${esc(a.implication)}">
    </div>`).join("")}
    <div class="inline-row">
     <input id="newAnaCat" placeholder="구분(교사 실태)" style="width:120px">
     <input id="newAnaSt" placeholder="실태 요약" style="flex:1">
-    <button type="button" class="btn sm" id="addAnaBtn">추가</button>
+    <button type="button" class="btn sm" id="addAnaBtn">항목 추가</button>
    </div>
   </div>
 
   <div class="card">
    <h3 style="margin-top:0">Ⅱ-1~3. 학년 교육목표 · 경영 중점 · 특색</h3>
-   ${[0,1,2].map(i=>`<label>학년 교육목표 ${i+1}</label><input data-goal="${i}" value="${esc((doc.goals||[])[i]||"")}">`).join("")}
-   <label>학년 교육 특색 (⊙)</label>
-   <input id="specialFeatureInp" value="${esc(doc.specialFeature||"")}">
+   ${[0,1,2].map(i=>`<div style="background:#fff;border:1px solid var(--line);border-radius:9px;padding:9px 10px;margin-bottom:8px">
+    <label style="margin-top:0">학년 교육목표 ${i+1}</label>
+    ${aiSentenceBoxHtml("goal",String(i),"키워드 입력 (예: 자존감, 자기주도, 문제해결)","목표 문장 생성")}
+    <input data-goal="${i}" value="${esc((doc.goals||[])[i]||"")}">
+   </div>`).join("")}
+
+   <div style="background:#fff;border:1px solid var(--line);border-radius:9px;padding:9px 10px;margin-bottom:10px">
+    <label style="margin-top:0">학년 교육 특색 (⊙)</label>
+    ${aiSentenceBoxHtml("special","main","키워드 입력 (예: 생태, 안전, 협력 프로젝트)","학년특색 생성")}
+    <input id="specialFeatureInp" value="${esc(doc.specialFeature||"")}">
+   </div>
+
    <h3>학년 경영 중점</h3>
-   ${(doc.priorities||[]).map((p,i)=>`<div class="inline-row" style="margin-bottom:6px">
-    <input data-prio="${i}:area" value="${esc(p.area)}" style="width:105px" placeholder="영역">
-    <input data-prio="${i}:focus" value="${esc(p.focus)}" style="flex:1" placeholder="경영 중점">
-    <input data-prio="${i}:action" value="${esc(p.action)}" style="flex:1" placeholder="실천 내용">
+   ${(doc.priorities||[]).map((p,i)=>`<div style="background:#fff;border:1px solid var(--line);border-radius:9px;padding:9px 10px;margin-bottom:8px">
+    ${aiSentenceBoxHtml("priority",String(i),"키워드 입력 (예: 개념기반 탐구, 배움공책)","중점·실천 생성")}
+    <div class="inline-row" style="gap:6px">
+     <input data-prio="${i}:area" value="${esc(p.area)}" style="width:105px" placeholder="영역">
+     <input data-prio="${i}:focus" value="${esc(p.focus)}" style="flex:1" placeholder="경영 중점">
+     <input data-prio="${i}:action" value="${esc(p.action)}" style="flex:1" placeholder="실천 내용">
+    </div>
    </div>`).join("")}
   </div>
  </div>
 
  <div class="card" style="margin-top:16px">
   <h3 style="margin-top:0">Ⅱ-4. ${g}학년 학급 경영 조직표</h3>
+  ${aiSentenceBoxHtml("classFeature","batch","학급 특색 키워드 (예: 배려, 질문, 자치) — 선택 반에 생성","1반 특색 생성")}
   <div class="tbl-wrap"><table>
-   <thead><tr><th>반</th><th>담임</th><th>연구교과</th><th>학급 특색</th><th>학교업무</th><th>학년업무</th><th>동아리</th></tr></thead>
+   <thead><tr><th>반</th><th>담임</th><th>연구교과</th><th>학급 특색</th><th>학교업무</th><th>학년업무</th><th>동아리</th><th>AI</th></tr></thead>
    <tbody>
     ${gClasses.map(c=>`<tr>
      <td><b>${c.grade}-${c.classNo}</b></td>
@@ -3851,6 +4024,7 @@ function renderManageTab(){
      <td><input data-cls-f="${c.id}:schoolDuty" value="${esc(c.schoolDuty||"")}"></td>
      <td><input data-cls-f="${c.id}:gradeDuty" value="${esc(c.gradeDuty||"")}"></td>
      <td><input data-cls-f="${c.id}:clubName" value="${esc(c.clubName||"")}"></td>
+     <td><button type="button" class="btn sm navy" data-ai-gen="classFeature|${c.id}|aiKw_classFeature_batch" title="위 키워드로 이 반 학급 특색 생성" ${geminiBusy?"disabled":""}>생성</button></td>
     </tr>`).join("")}
    </tbody>
   </table></div>
@@ -3858,11 +4032,12 @@ function renderManageTab(){
 
  <div class="card" style="margin-top:16px">
   <h3 style="margin-top:0">Ⅴ. 역량기반 과정중심 수행평가 계획</h3>
+  ${aiSentenceBoxHtml("evaluation","new","평가 키워드 (예: 글쓰기, 서술형, 토의) — 아래 선택한 교과 기준","평가요소·방법 생성")}
   <div class="inline-row" style="margin-bottom:8px">
    <select id="evSubj" style="width:100px">${gd.subjects.filter(s=>s.name!=="창체").map(s=>`<option>${esc(s.name)}</option>`).join("")}</select>
    <select id="evSem" style="width:85px"><option>1학기</option><option>2학기</option></select>
    <input id="evStd" placeholder="핵심 성취기준·평가요소" style="flex:1">
-   <input id="evMethod" placeholder="평가방법" style="width:120px">
+   <input id="evMethod" placeholder="평가방법" style="width:140px">
    <button type="button" class="btn sm" id="addEvalPlanBtn">추가</button>
   </div>
   <div class="tbl-wrap"><table>
@@ -4056,6 +4231,27 @@ function renderModal(){
    </div>
   </div></div>`;
  }
+ if(modalState.type==="api"){
+  return `<div class="modal-bg" id="modalBg"><div class="modal-box" style="max-width:560px">
+   <div class="modal-head">
+    <h3>Gemini API 연동 설정</h3>
+    <button type="button" class="btn sm sub" id="closeModalBtn">닫기</button>
+   </div>
+   <div class="modal-body">
+    <p class="small" style="margin-top:0">본인의 Google AI Studio(<a href="https://aistudio.google.com/apikey" target="_blank" rel="noopener">aistudio.google.com/apikey</a>)에서 발급한 Gemini API 키를 넣으면 6단계 문장 생성 등 AI 기능을 사용할 수 있습니다. 키는 이 브라우저에만 저장되고 백업 JSON에는 포함되지 않습니다.</p>
+    <label>Gemini API 키 ${geminiKey()?'<span class="good">(저장됨)</span>':''}</label>
+    <input id="modalGeminiKey" type="password" autocomplete="off" placeholder="${geminiKey()?"저장됨 — 변경 시 새 키 입력":"AIza... 키 붙여넣기"}">
+    <label>모델 이름</label>
+    <input id="modalGeminiModel" value="${esc(geminiModel())}" placeholder="gemini-2.5-flash">
+    <div class="inline-row" style="margin-top:12px">
+     <button type="button" class="btn navy" id="modalSaveGemini">키 저장</button>
+     <button type="button" class="btn sub" id="modalTestGemini">연결 테스트</button>
+     <button type="button" class="btn danger" id="modalDelGemini">키 삭제</button>
+    </div>
+    ${geminiMsg?`<div class="notice info" style="margin-top:12px">${esc(geminiMsg)}</div>`:""}
+   </div>
+  </div></div>`;
+ }
  return "";
 }
 
@@ -4109,6 +4305,7 @@ function render(){
 
  $("#headActions").innerHTML=`
   <span class="status-chip ${S.sample?"":"mine"}">${S.sample?"● 2027학년도 샘플 체험 중":"● 우리 학교 자료 (자동 저장)"}</span>
+  <button type="button" class="btn sm ${geminiKey()?"good":"sub"}" data-open-api>${geminiKey()?"✔ API 연결됨":"⚙ API 설정"}</button>
   <button type="button" class="btn sm sub" id="btnBlankStart">새 학교로 시작</button>
   <button type="button" class="btn sm sub" id="btnRestoreSample">2027 샘플 복원</button>`;
 
@@ -4146,16 +4343,17 @@ function render(){
 
 function bindAll(){
  // 헤더 & 컨텍스트 바
+ $$("[data-open-api],#openApiModalBtn").forEach(b=>b.onclick=()=>{modalState={type:"api"};render();});
  const bBlank=$("#btnBlankStart");
  if(bBlank)bBlank.onclick=()=>{
-  if(confirm("샘플 데이터를 지우고 빈 학교(2022 개정 표준 시수 세팅)로 새로 시작할까요?")){
-   S=blankState();toastMsg="새 학교로 초기화했습니다.";toastHtml="";toastKind="info";save();render();
+  if(confirm("샘플 데이터를 지우고 빈 학교(2027학년도 · 2022 개정 표준 시수)로 새로 시작할까요?")){
+   S=blankState();tab=0;toastMsg="새 학교로 초기화했습니다. 1단계에서 학교명과 과목별 출판사를 선택해 시작하세요.";toastHtml="";toastKind="info";save();render();
   }
  };
  const bRest=$("#btnRestoreSample");
  if(bRest)bRest.onclick=()=>{
-  if(confirm("현재 자료를 지우고 2026 전교 샘플(1~6학년 12학급)로 복원할까요?")){
-   S=sampleState();toastMsg="2026 전교 샘플을 복원했습니다.";toastHtml="";toastKind="ok";save();render();
+  if(confirm("현재 자료를 지우고 2027학년도 전교 샘플(1~6학년 12학급)로 복원할까요?")){
+   S=sampleState();toastMsg="2027학년도 전교 샘플을 복원했습니다.";toastHtml="";toastKind="ok";save();render();
   }
  };
  $$("[data-ctx-grade]").forEach(b=>b.onclick=()=>switchGrade(b.dataset.ctxGrade));
@@ -4198,7 +4396,7 @@ function bindAll(){
  if(allXlsx1)allXlsx1.onclick=exportAllXlsxWorkbook;
  if(allXlsx2)allXlsx2.onclick=exportAllXlsxWorkbook;
 
- // 모달 닫기 및 태그 편집
+ // 모달 닫기 및 태그/API 설정
  const cMod=$("#closeModalBtn"), mBg=$("#modalBg");
  if(cMod)cMod.onclick=()=>{modalState=null;render();};
  if(mBg)mBg.onclick=e=>{if(e.target===mBg){modalState=null;render();}};
@@ -4217,12 +4415,59 @@ function bindAll(){
   });
  }
 
- // 탭 1: 기본정보 · 학급 구성 · 자료 투입
+ // API 키 저장 / 테스트 / 삭제 공용 바인딩 (1단계 카드 + 모달)
+ const bindApiControls=(keySel,modelSel,saveSel,testSel,delSel)=>{
+  const sb=$(saveSel), tb=$(testSel), db=$(delSel);
+  if(sb)sb.onclick=()=>{
+   const k=($(keySel)?.value||"").trim(), m=($(modelSel)?.value||"").trim();
+   if(k)localStorage.setItem(GEMINI_KEY_STORE,k);
+   localStorage.setItem(GEMINI_MODEL_STORE,m||"gemini-2.5-flash");
+   geminiMsg=k?"✔ Gemini API 키를 이 브라우저에 저장했습니다.":"✔ 모델 설정을 저장했습니다.";
+   render();
+  };
+  if(tb)tb.onclick=async()=>{
+   const k=($(keySel)?.value||"").trim(), m=($(modelSel)?.value||"").trim();
+   if(k)localStorage.setItem(GEMINI_KEY_STORE,k);
+   if(m)localStorage.setItem(GEMINI_MODEL_STORE,m);
+   if(!geminiKey()){geminiMsg="⚠ 먼저 API 키를 입력해 주세요.";render();return;}
+   geminiMsg="⏳ Gemini API 연결을 테스트하는 중…";render();
+   try{
+    const ok=await testGeminiConnection();
+    geminiMsg=ok?`✔ Gemini API 연결 성공 (${geminiModel()})`:"⚠ 응답 형식이 예상과 다릅니다.";
+   }catch(e){geminiMsg="✘ 연결 실패: "+e.message;}
+   render();
+  };
+  if(db)db.onclick=()=>{
+   if(!confirm("저장된 Gemini API 키를 삭제할까요?"))return;
+   localStorage.removeItem(GEMINI_KEY_STORE);
+   geminiMsg="Gemini API 키를 삭제했습니다.";render();
+  };
+ };
+ bindApiControls("#geminiKeyInp","#geminiModelInp","#saveGeminiBtn","#testGeminiBtn","#delGeminiBtn");
+ bindApiControls("#modalGeminiKey","#modalGeminiModel","#modalSaveGemini","#modalTestGemini","#modalDelGemini");
+
+ // 1단계: 기본정보 · 학급 구성 · 출판사 초기 설정 · 자료 투입
  $$("[data-school]").forEach(inp=>inp.onchange=()=>{
   const k=inp.dataset.school;
   S.school[k]=inp.type==="number"?+inp.value:inp.value;
   S.manual[k]=true;S.sample=false;save();render();
  });
+ $$("[data-pub-custom-btn]").forEach(b=>b.onclick=()=>{
+  const idx=+b.dataset.pubCustomBtn;
+  const inp=document.querySelector(`[data-pub-custom="${idx}"]`);
+  const val=(inp?.value||"").trim();
+  if(!val)return alert("직접 입력할 출판사 이름을 넣어 주세요.");
+  curGradeObj().subjects[idx].publisher=val;S.sample=false;save();render();
+ });
+ const syncPubs=$("#syncPubsAllGrades");
+ if(syncPubs)syncPubs.onclick=()=>{
+  const map={};
+  curGradeObj().subjects.forEach(s=>{if(s.publisher)map[s.name]=s.publisher;});
+  ["3","4","5","6"].forEach(g=>{
+   S.grades[g].subjects.forEach(s=>{if(map[s.name])s.publisher=map[s.name];});
+  });
+  S.sample=false;save();showToast("✔ 현재 학년의 과목별 출판사를 3~6학년 동일 과목에 일괄 적용했습니다.","ok");render();
+ };
  const applyCnt=$("#applyClassCounts");
  if(applyCnt)applyCnt.onclick=()=>{
   GRADES.forEach(g=>{
@@ -4272,14 +4517,62 @@ function bindAll(){
    parseIntakeText(intakeText,"예시 텍스트");
   };
  }
- const saveG=$("#saveGeminiBtn"), delG=$("#delGeminiBtn");
- if(saveG)saveG.onclick=()=>{
-  const k=$("#geminiKey").value.trim(), m=$("#geminiModel").value.trim();
-  if(k)localStorage.setItem(GEMINI_KEY_STORE,k);
-  localStorage.setItem(GEMINI_MODEL_STORE,m||"gemini-flash-latest");
-  geminiMsg="Gemini 설정을 이 브라우저에 저장했습니다.";render();
- };
- if(delG)delG.onclick=()=>{localStorage.removeItem(GEMINI_KEY_STORE);geminiMsg="Gemini 키를 삭제했습니다.";render();};
+
+ // 6단계 AI 추천단어 칩 & API 문장 생성
+ $$("[data-ai-chip]").forEach(b=>b.onclick=()=>{
+  const [inpId,word]=b.dataset.aiChip.split("|");
+  const inp=document.getElementById(inpId);
+  if(!inp)return;
+  const cur=inp.value.split(",").map(x=>x.trim()).filter(Boolean);
+  if(!cur.includes(word))cur.push(word);
+  inp.value=cur.join(", ");
+  inp.focus();
+ });
+ $$("[data-ai-gen]").forEach(b=>b.onclick=async()=>{
+  const [kind,targetKey,inpId]=b.dataset.aiGen.split("|");
+  const inp=document.getElementById(inpId);
+  const kw=(inp?.value||"").trim();
+  if(!geminiKey()){
+   geminiMsg="AI 문장 생성을 사용하려면 먼저 Gemini API 키를 저장해 주세요.";
+   modalState={type:"api"};render();return;
+  }
+  if(!kw){showToast("⚠ 추천단어를 누르거나 키워드를 먼저 입력해 주세요.","warn");if(inp)inp.focus();return;}
+  geminiBusy=true;
+  showToast(`⏳ "${kw}" 키워드로 ${curGradeStr()}학년 교육과정 문장을 생성하고 있습니다…`,"info");
+  render();
+  try{
+   const gd=curGradeObj(), doc=gd.curriculumDoc;
+   const extra={subject:kind==="evaluation"?($("#evSubj")?.value||"국어"):""};
+   const res=await generateCurriculumSentence(kind,kw,extra);
+   if(kind==="analysis"){
+    const item=doc.analysis[+targetKey];
+    if(item){if(res.status)item.status=res.status;if(res.implication)item.implication=res.implication;}
+   }else if(kind==="goal"){
+    doc.goals[+targetKey]=res.text||"";
+   }else if(kind==="priority"){
+    const pr=doc.priorities[+targetKey];
+    if(pr){if(res.focus)pr.focus=res.focus;if(res.action)pr.action=res.action;}
+   }else if(kind==="special"){
+    doc.specialFeature=res.text||"";
+   }else if(kind==="classFeature"){
+    const cls=targetKey==="batch"?classesOfGrade(curGradeStr())[0]:S.classes.find(c=>c.id===targetKey);
+    if(cls&&res.text)cls.classFeature=res.text;
+   }else if(kind==="evaluation"){
+    geminiBusy=false;S.sample=false;save();render();
+    const sInp=$("#evStd"), mInp=$("#evMethod");
+    if(sInp&&res.standard)sInp.value=res.standard;
+    if(mInp&&res.method)mInp.value=res.method;
+    showToast("✔ 과정중심 평가요소·방법 문장을 생성했습니다. [추가] 버튼을 눌러 목록에 넣으세요.","ok");
+    return;
+   }
+   S.sample=false;save();
+   showToast("✔ AI 문장을 생성해 바로 반영했습니다. 필요하면 자유롭게 다듬어 쓰세요.","ok");
+  }catch(e){
+   showToast("⚠ AI 문장 생성 실패: "+e.message,"err");
+  }finally{
+   geminiBusy=false;render();
+  }
+ });
 
  // 탭 2: 시수 · 학교자율시간 · 학사일정
  const resetP=$("#resetGradePreset");

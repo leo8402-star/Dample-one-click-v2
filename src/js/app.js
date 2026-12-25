@@ -46,6 +46,7 @@ function render(){
 
  $("#headActions").innerHTML=`
   <span class="status-chip ${S.sample?"":"mine"}">${S.sample?"● 2027학년도 샘플 체험 중":"● 우리 학교 자료 (자동 저장)"}</span>
+  <button type="button" class="btn sm ${geminiKey()?"good":"sub"}" data-open-api>${geminiKey()?"✔ API 연결됨":"⚙ API 설정"}</button>
   <button type="button" class="btn sm sub" id="btnBlankStart">새 학교로 시작</button>
   <button type="button" class="btn sm sub" id="btnRestoreSample">2027 샘플 복원</button>`;
 
@@ -83,16 +84,17 @@ function render(){
 
 function bindAll(){
  // 헤더 & 컨텍스트 바
+ $$("[data-open-api],#openApiModalBtn").forEach(b=>b.onclick=()=>{modalState={type:"api"};render();});
  const bBlank=$("#btnBlankStart");
  if(bBlank)bBlank.onclick=()=>{
-  if(confirm("샘플 데이터를 지우고 빈 학교(2022 개정 표준 시수 세팅)로 새로 시작할까요?")){
-   S=blankState();toastMsg="새 학교로 초기화했습니다.";toastHtml="";toastKind="info";save();render();
+  if(confirm("샘플 데이터를 지우고 빈 학교(2027학년도 · 2022 개정 표준 시수)로 새로 시작할까요?")){
+   S=blankState();tab=0;toastMsg="새 학교로 초기화했습니다. 1단계에서 학교명과 과목별 출판사를 선택해 시작하세요.";toastHtml="";toastKind="info";save();render();
   }
  };
  const bRest=$("#btnRestoreSample");
  if(bRest)bRest.onclick=()=>{
-  if(confirm("현재 자료를 지우고 2026 전교 샘플(1~6학년 12학급)로 복원할까요?")){
-   S=sampleState();toastMsg="2026 전교 샘플을 복원했습니다.";toastHtml="";toastKind="ok";save();render();
+  if(confirm("현재 자료를 지우고 2027학년도 전교 샘플(1~6학년 12학급)로 복원할까요?")){
+   S=sampleState();toastMsg="2027학년도 전교 샘플을 복원했습니다.";toastHtml="";toastKind="ok";save();render();
   }
  };
  $$("[data-ctx-grade]").forEach(b=>b.onclick=()=>switchGrade(b.dataset.ctxGrade));
@@ -135,7 +137,7 @@ function bindAll(){
  if(allXlsx1)allXlsx1.onclick=exportAllXlsxWorkbook;
  if(allXlsx2)allXlsx2.onclick=exportAllXlsxWorkbook;
 
- // 모달 닫기 및 태그 편집
+ // 모달 닫기 및 태그/API 설정
  const cMod=$("#closeModalBtn"), mBg=$("#modalBg");
  if(cMod)cMod.onclick=()=>{modalState=null;render();};
  if(mBg)mBg.onclick=e=>{if(e.target===mBg){modalState=null;render();}};
@@ -154,12 +156,59 @@ function bindAll(){
   });
  }
 
- // 탭 1: 기본정보 · 학급 구성 · 자료 투입
+ // API 키 저장 / 테스트 / 삭제 공용 바인딩 (1단계 카드 + 모달)
+ const bindApiControls=(keySel,modelSel,saveSel,testSel,delSel)=>{
+  const sb=$(saveSel), tb=$(testSel), db=$(delSel);
+  if(sb)sb.onclick=()=>{
+   const k=($(keySel)?.value||"").trim(), m=($(modelSel)?.value||"").trim();
+   if(k)localStorage.setItem(GEMINI_KEY_STORE,k);
+   localStorage.setItem(GEMINI_MODEL_STORE,m||"gemini-2.5-flash");
+   geminiMsg=k?"✔ Gemini API 키를 이 브라우저에 저장했습니다.":"✔ 모델 설정을 저장했습니다.";
+   render();
+  };
+  if(tb)tb.onclick=async()=>{
+   const k=($(keySel)?.value||"").trim(), m=($(modelSel)?.value||"").trim();
+   if(k)localStorage.setItem(GEMINI_KEY_STORE,k);
+   if(m)localStorage.setItem(GEMINI_MODEL_STORE,m);
+   if(!geminiKey()){geminiMsg="⚠ 먼저 API 키를 입력해 주세요.";render();return;}
+   geminiMsg="⏳ Gemini API 연결을 테스트하는 중…";render();
+   try{
+    const ok=await testGeminiConnection();
+    geminiMsg=ok?`✔ Gemini API 연결 성공 (${geminiModel()})`:"⚠ 응답 형식이 예상과 다릅니다.";
+   }catch(e){geminiMsg="✘ 연결 실패: "+e.message;}
+   render();
+  };
+  if(db)db.onclick=()=>{
+   if(!confirm("저장된 Gemini API 키를 삭제할까요?"))return;
+   localStorage.removeItem(GEMINI_KEY_STORE);
+   geminiMsg="Gemini API 키를 삭제했습니다.";render();
+  };
+ };
+ bindApiControls("#geminiKeyInp","#geminiModelInp","#saveGeminiBtn","#testGeminiBtn","#delGeminiBtn");
+ bindApiControls("#modalGeminiKey","#modalGeminiModel","#modalSaveGemini","#modalTestGemini","#modalDelGemini");
+
+ // 1단계: 기본정보 · 학급 구성 · 출판사 초기 설정 · 자료 투입
  $$("[data-school]").forEach(inp=>inp.onchange=()=>{
   const k=inp.dataset.school;
   S.school[k]=inp.type==="number"?+inp.value:inp.value;
   S.manual[k]=true;S.sample=false;save();render();
  });
+ $$("[data-pub-custom-btn]").forEach(b=>b.onclick=()=>{
+  const idx=+b.dataset.pubCustomBtn;
+  const inp=document.querySelector(`[data-pub-custom="${idx}"]`);
+  const val=(inp?.value||"").trim();
+  if(!val)return alert("직접 입력할 출판사 이름을 넣어 주세요.");
+  curGradeObj().subjects[idx].publisher=val;S.sample=false;save();render();
+ });
+ const syncPubs=$("#syncPubsAllGrades");
+ if(syncPubs)syncPubs.onclick=()=>{
+  const map={};
+  curGradeObj().subjects.forEach(s=>{if(s.publisher)map[s.name]=s.publisher;});
+  ["3","4","5","6"].forEach(g=>{
+   S.grades[g].subjects.forEach(s=>{if(map[s.name])s.publisher=map[s.name];});
+  });
+  S.sample=false;save();showToast("✔ 현재 학년의 과목별 출판사를 3~6학년 동일 과목에 일괄 적용했습니다.","ok");render();
+ };
  const applyCnt=$("#applyClassCounts");
  if(applyCnt)applyCnt.onclick=()=>{
   GRADES.forEach(g=>{
@@ -209,14 +258,62 @@ function bindAll(){
    parseIntakeText(intakeText,"예시 텍스트");
   };
  }
- const saveG=$("#saveGeminiBtn"), delG=$("#delGeminiBtn");
- if(saveG)saveG.onclick=()=>{
-  const k=$("#geminiKey").value.trim(), m=$("#geminiModel").value.trim();
-  if(k)localStorage.setItem(GEMINI_KEY_STORE,k);
-  localStorage.setItem(GEMINI_MODEL_STORE,m||"gemini-flash-latest");
-  geminiMsg="Gemini 설정을 이 브라우저에 저장했습니다.";render();
- };
- if(delG)delG.onclick=()=>{localStorage.removeItem(GEMINI_KEY_STORE);geminiMsg="Gemini 키를 삭제했습니다.";render();};
+
+ // 6단계 AI 추천단어 칩 & API 문장 생성
+ $$("[data-ai-chip]").forEach(b=>b.onclick=()=>{
+  const [inpId,word]=b.dataset.aiChip.split("|");
+  const inp=document.getElementById(inpId);
+  if(!inp)return;
+  const cur=inp.value.split(",").map(x=>x.trim()).filter(Boolean);
+  if(!cur.includes(word))cur.push(word);
+  inp.value=cur.join(", ");
+  inp.focus();
+ });
+ $$("[data-ai-gen]").forEach(b=>b.onclick=async()=>{
+  const [kind,targetKey,inpId]=b.dataset.aiGen.split("|");
+  const inp=document.getElementById(inpId);
+  const kw=(inp?.value||"").trim();
+  if(!geminiKey()){
+   geminiMsg="AI 문장 생성을 사용하려면 먼저 Gemini API 키를 저장해 주세요.";
+   modalState={type:"api"};render();return;
+  }
+  if(!kw){showToast("⚠ 추천단어를 누르거나 키워드를 먼저 입력해 주세요.","warn");if(inp)inp.focus();return;}
+  geminiBusy=true;
+  showToast(`⏳ "${kw}" 키워드로 ${curGradeStr()}학년 교육과정 문장을 생성하고 있습니다…`,"info");
+  render();
+  try{
+   const gd=curGradeObj(), doc=gd.curriculumDoc;
+   const extra={subject:kind==="evaluation"?($("#evSubj")?.value||"국어"):""};
+   const res=await generateCurriculumSentence(kind,kw,extra);
+   if(kind==="analysis"){
+    const item=doc.analysis[+targetKey];
+    if(item){if(res.status)item.status=res.status;if(res.implication)item.implication=res.implication;}
+   }else if(kind==="goal"){
+    doc.goals[+targetKey]=res.text||"";
+   }else if(kind==="priority"){
+    const pr=doc.priorities[+targetKey];
+    if(pr){if(res.focus)pr.focus=res.focus;if(res.action)pr.action=res.action;}
+   }else if(kind==="special"){
+    doc.specialFeature=res.text||"";
+   }else if(kind==="classFeature"){
+    const cls=targetKey==="batch"?classesOfGrade(curGradeStr())[0]:S.classes.find(c=>c.id===targetKey);
+    if(cls&&res.text)cls.classFeature=res.text;
+   }else if(kind==="evaluation"){
+    geminiBusy=false;S.sample=false;save();render();
+    const sInp=$("#evStd"), mInp=$("#evMethod");
+    if(sInp&&res.standard)sInp.value=res.standard;
+    if(mInp&&res.method)mInp.value=res.method;
+    showToast("✔ 과정중심 평가요소·방법 문장을 생성했습니다. [추가] 버튼을 눌러 목록에 넣으세요.","ok");
+    return;
+   }
+   S.sample=false;save();
+   showToast("✔ AI 문장을 생성해 바로 반영했습니다. 필요하면 자유롭게 다듬어 쓰세요.","ok");
+  }catch(e){
+   showToast("⚠ AI 문장 생성 실패: "+e.message,"err");
+  }finally{
+   geminiBusy=false;render();
+  }
+ });
 
  // 탭 2: 시수 · 학교자율시간 · 학사일정
  const resetP=$("#resetGradePreset");

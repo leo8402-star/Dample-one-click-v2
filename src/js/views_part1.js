@@ -73,6 +73,51 @@ function renderInfoTab(){
   </div>
  </div>
 
+ <div class="card" style="margin-top:16px">
+  <div class="card-title">
+   <h3 style="margin:0">처음 시작 설정 — ${curGradeStr()}학년 과목별 교과서 출판사 선택</h3>
+   <div class="inline-row">
+    <span class="small">미선택: <b>${curGradeObj().subjects.filter(s=>!s.publisher).length}과목</b></span>
+    <button type="button" class="btn sm navy" id="syncPubsAllGrades">현재 출판사를 3~6학년 동일 과목에 일괄 적용</button>
+   </div>
+  </div>
+  <p class="small" style="margin:0 0 10px">처음 시작할 때 과목별 출판사를 골라두면 3단계 시수표·5단계 진도표·8단계 학년교육과정에 자동 반영됩니다. 목록에 없는 출판사는 직접 입력할 수 있습니다.</p>
+  <div class="grid4">
+   ${curGradeObj().subjects.map((s,idx)=>{
+    const opts=["",...PUBLISHER_OPTIONS];
+    if(s.publisher&&!opts.includes(s.publisher))opts.push(s.publisher);
+    return `<div style="background:#fff;border:1px solid var(--line);border-radius:10px;padding:10px">
+     <div class="flex-between" style="margin-bottom:6px"><b>${esc(s.name)}</b><span class="small">${esc(s.group||"교과")}</span></div>
+     <select data-pub-idx="${idx}" style="min-height:34px;padding:4px 8px;margin-bottom:6px">
+      ${opts.map(o=>`<option value="${esc(o)}" ${s.publisher===o?"selected":""}>${o?esc(o):"미선택"}</option>`).join("")}
+     </select>
+     <div class="inline-row" style="gap:4px">
+      <input data-pub-custom="${idx}" placeholder="직접 입력" style="flex:1;min-height:30px;padding:3px 7px;font-size:12.5px">
+      <button type="button" class="btn sm sub" data-pub-custom-btn="${idx}">적용</button>
+     </div>
+    </div>`;
+   }).join("")}
+  </div>
+ </div>
+
+ <div class="card white" style="margin-top:16px">
+  <div class="card-title">
+   <h3 style="margin:0">AI(Gemini API) 연동 설정</h3>
+   <span class="pill ${geminiKey()?"ok":"warn"}">${geminiKey()?"API 키 연결됨":"미설정 (선택)"}</span>
+  </div>
+  <p class="small" style="margin:0 0 10px">본인의 Google Gemini API 키를 저장하면 6단계(실태분석·학년목표·경영중점·학년/학급특색·평가계획)에서 추천단어나 키워드로 교육과정 문장을 자동 생성합니다. 키는 이 브라우저에만 저장되며 JSON 백업에 포함되지 않습니다.</p>
+  <div class="grid3">
+   <div><label>Gemini API 키</label><input id="geminiKeyInp" type="password" autocomplete="off" placeholder="${geminiKey()?"저장됨 — 변경 시 새 키 입력":"AIza... 키 붙여넣기"}"></div>
+   <div><label>모델 이름</label><input id="geminiModelInp" value="${esc(geminiModel())}" placeholder="gemini-2.5-flash"></div>
+   <div style="display:flex;align-items:flex-end;gap:6px;flex-wrap:wrap">
+    <button type="button" class="btn sm navy" id="saveGeminiBtn">키 저장</button>
+    <button type="button" class="btn sm sub" id="testGeminiBtn">연결 테스트</button>
+    <button type="button" class="btn sm danger" id="delGeminiBtn">삭제</button>
+   </div>
+  </div>
+  ${geminiMsg?`<p class="small" style="margin:8px 0 0;font-weight:700">${esc(geminiMsg)}</p>`:""}
+ </div>
+
  ${stepFooterHtml(0)}`;
 }
 

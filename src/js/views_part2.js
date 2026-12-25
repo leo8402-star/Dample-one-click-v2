@@ -184,52 +184,89 @@ function renderOperationTab(){
  ${stepFooterHtml(4)}`;
 }
 
+/* ---------- 6단계 AI 문장 생성 보조 박스 헬퍼 ---------- */
+function aiSentenceBoxHtml(kind,targetKey,placeholder,btnLabel="AI 문장 생성"){
+ const chips=AI_KEYWORD_PRESETS[kind]||[];
+ const inpId=`aiKw_${kind}_${targetKey}`;
+ return `<div style="background:#f6f9fe;border:1px solid #cddaf0;border-radius:9px;padding:8px 10px;margin:6px 0 10px">
+  <div style="display:flex;gap:4px;flex-wrap:wrap;align-items:center;margin-bottom:6px">
+   <span class="small" style="font-weight:800;color:var(--navy)">추천단어:</span>
+   ${chips.map(w=>`<button type="button" class="btn sm sub" style="min-height:24px;padding:1px 8px;font-size:12px" data-ai-chip="${inpId}|${esc(w)}">${esc(w)}</button>`).join("")}
+  </div>
+  <div class="inline-row" style="gap:6px">
+   <input id="${inpId}" placeholder="${esc(placeholder)}" style="flex:1;min-width:150px;min-height:32px;padding:4px 9px;font-size:13px">
+   <button type="button" class="btn sm navy" data-ai-gen="${kind}|${targetKey}|${inpId}" ${geminiBusy?"disabled":""}>${geminiBusy?"생성 중…":btnLabel}</button>
+  </div>
+ </div>`;
+}
+
 /* ---------- 6단계: 학년 경영(Ⅰ~Ⅱ장) · 역량기반 과정중심 평가(Ⅴ장) ---------- */
 function renderManageTab(){
  const g=curGradeStr(), gd=curGradeObj(), doc=gd.curriculumDoc, gClasses=classesOfGrade(g);
+ const apiConnected=!!geminiKey();
  return `<div class="page-head">
   <div>
    <h2><span class="step-no">6단계.</span> ${g}학년 경영(Ⅰ~Ⅱ장) · 역량기반 과정중심 평가(Ⅴ장)</h2>
-   <p class="hint">학년 실태분석, 교육목표·경영중점·특색, 학급 경영 조직표, 과정중심 수행평가 계획을 마무리합니다.</p>
+   <p class="hint">추천단어를 누르거나 키워드를 입력해 <b>AI 문장 생성</b>을 누르면, 실제 학년교육과정 샘플 길이(1문장)에 맞춰 바로 문장을 채워줍니다.</p>
   </div>
   <div class="page-tools">
+   <button type="button" class="btn sm ${apiConnected?"good":"sub"}" id="openApiModalBtn">${apiConnected?"✔ Gemini API 연결됨":"⚙ Gemini API 설정"}</button>
    <button type="button" class="btn sub sm" data-preview="curriculum">Ⅰ~Ⅴ장 완성 미리보기</button>
   </div>
  </div>
+
+ ${!apiConnected?`<div class="notice info" style="display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap">
+  <span>💡 <b>AI 문장 생성</b>을 쓰려면 먼저 Gemini API 키를 연결해 주세요. (키가 없어도 모든 항목을 직접 입력할 수 있습니다.)</span>
+  <button type="button" class="btn sm navy" data-open-api>API 키 연결하기</button>
+ </div>`:""}
 
  <div class="grid2">
   <div class="card">
    <h3 style="margin-top:0">Ⅰ-2. 학년 실태 분석</h3>
    ${(doc.analysis||[]).map((a,i)=>`<div style="background:#fff;border:1px solid var(--line);border-radius:9px;padding:10px;margin-bottom:8px">
     <div class="flex-between"><b>${esc(a.cat)}</b><button type="button" class="btn sm sub" data-del-ana="${i}">삭제</button></div>
+    ${aiSentenceBoxHtml("analysis",String(i),"키워드 입력 (예: 기초학력, 협력 활동)","실태·시사점 생성")}
     <label>실태</label><input data-ana="${i}:status" value="${esc(a.status)}">
     <label>시사점 및 교육과정 반영</label><input data-ana="${i}:implication" value="${esc(a.implication)}">
    </div>`).join("")}
    <div class="inline-row">
     <input id="newAnaCat" placeholder="구분(교사 실태)" style="width:120px">
     <input id="newAnaSt" placeholder="실태 요약" style="flex:1">
-    <button type="button" class="btn sm" id="addAnaBtn">추가</button>
+    <button type="button" class="btn sm" id="addAnaBtn">항목 추가</button>
    </div>
   </div>
 
   <div class="card">
    <h3 style="margin-top:0">Ⅱ-1~3. 학년 교육목표 · 경영 중점 · 특색</h3>
-   ${[0,1,2].map(i=>`<label>학년 교육목표 ${i+1}</label><input data-goal="${i}" value="${esc((doc.goals||[])[i]||"")}">`).join("")}
-   <label>학년 교육 특색 (⊙)</label>
-   <input id="specialFeatureInp" value="${esc(doc.specialFeature||"")}">
+   ${[0,1,2].map(i=>`<div style="background:#fff;border:1px solid var(--line);border-radius:9px;padding:9px 10px;margin-bottom:8px">
+    <label style="margin-top:0">학년 교육목표 ${i+1}</label>
+    ${aiSentenceBoxHtml("goal",String(i),"키워드 입력 (예: 자존감, 자기주도, 문제해결)","목표 문장 생성")}
+    <input data-goal="${i}" value="${esc((doc.goals||[])[i]||"")}">
+   </div>`).join("")}
+
+   <div style="background:#fff;border:1px solid var(--line);border-radius:9px;padding:9px 10px;margin-bottom:10px">
+    <label style="margin-top:0">학년 교육 특색 (⊙)</label>
+    ${aiSentenceBoxHtml("special","main","키워드 입력 (예: 생태, 안전, 협력 프로젝트)","학년특색 생성")}
+    <input id="specialFeatureInp" value="${esc(doc.specialFeature||"")}">
+   </div>
+
    <h3>학년 경영 중점</h3>
-   ${(doc.priorities||[]).map((p,i)=>`<div class="inline-row" style="margin-bottom:6px">
-    <input data-prio="${i}:area" value="${esc(p.area)}" style="width:105px" placeholder="영역">
-    <input data-prio="${i}:focus" value="${esc(p.focus)}" style="flex:1" placeholder="경영 중점">
-    <input data-prio="${i}:action" value="${esc(p.action)}" style="flex:1" placeholder="실천 내용">
+   ${(doc.priorities||[]).map((p,i)=>`<div style="background:#fff;border:1px solid var(--line);border-radius:9px;padding:9px 10px;margin-bottom:8px">
+    ${aiSentenceBoxHtml("priority",String(i),"키워드 입력 (예: 개념기반 탐구, 배움공책)","중점·실천 생성")}
+    <div class="inline-row" style="gap:6px">
+     <input data-prio="${i}:area" value="${esc(p.area)}" style="width:105px" placeholder="영역">
+     <input data-prio="${i}:focus" value="${esc(p.focus)}" style="flex:1" placeholder="경영 중점">
+     <input data-prio="${i}:action" value="${esc(p.action)}" style="flex:1" placeholder="실천 내용">
+    </div>
    </div>`).join("")}
   </div>
  </div>
 
  <div class="card" style="margin-top:16px">
   <h3 style="margin-top:0">Ⅱ-4. ${g}학년 학급 경영 조직표</h3>
+  ${aiSentenceBoxHtml("classFeature","batch","학급 특색 키워드 (예: 배려, 질문, 자치) — 선택 반에 생성","1반 특색 생성")}
   <div class="tbl-wrap"><table>
-   <thead><tr><th>반</th><th>담임</th><th>연구교과</th><th>학급 특색</th><th>학교업무</th><th>학년업무</th><th>동아리</th></tr></thead>
+   <thead><tr><th>반</th><th>담임</th><th>연구교과</th><th>학급 특색</th><th>학교업무</th><th>학년업무</th><th>동아리</th><th>AI</th></tr></thead>
    <tbody>
     ${gClasses.map(c=>`<tr>
      <td><b>${c.grade}-${c.classNo}</b></td>
@@ -239,6 +276,7 @@ function renderManageTab(){
      <td><input data-cls-f="${c.id}:schoolDuty" value="${esc(c.schoolDuty||"")}"></td>
      <td><input data-cls-f="${c.id}:gradeDuty" value="${esc(c.gradeDuty||"")}"></td>
      <td><input data-cls-f="${c.id}:clubName" value="${esc(c.clubName||"")}"></td>
+     <td><button type="button" class="btn sm navy" data-ai-gen="classFeature|${c.id}|aiKw_classFeature_batch" title="위 키워드로 이 반 학급 특색 생성" ${geminiBusy?"disabled":""}>생성</button></td>
     </tr>`).join("")}
    </tbody>
   </table></div>
@@ -246,11 +284,12 @@ function renderManageTab(){
 
  <div class="card" style="margin-top:16px">
   <h3 style="margin-top:0">Ⅴ. 역량기반 과정중심 수행평가 계획</h3>
+  ${aiSentenceBoxHtml("evaluation","new","평가 키워드 (예: 글쓰기, 서술형, 토의) — 아래 선택한 교과 기준","평가요소·방법 생성")}
   <div class="inline-row" style="margin-bottom:8px">
    <select id="evSubj" style="width:100px">${gd.subjects.filter(s=>s.name!=="창체").map(s=>`<option>${esc(s.name)}</option>`).join("")}</select>
    <select id="evSem" style="width:85px"><option>1학기</option><option>2학기</option></select>
    <input id="evStd" placeholder="핵심 성취기준·평가요소" style="flex:1">
-   <input id="evMethod" placeholder="평가방법" style="width:120px">
+   <input id="evMethod" placeholder="평가방법" style="width:140px">
    <button type="button" class="btn sm" id="addEvalPlanBtn">추가</button>
   </div>
   <div class="tbl-wrap"><table>
@@ -441,6 +480,27 @@ function renderModal(){
       <input type="checkbox" data-modal-topic="${esc(t.name)}" ${(p.tags||[]).includes(t.name)?"checked":""}> ${esc(t.name)}
      </label>`).join("")}
     </div>
+   </div>
+  </div></div>`;
+ }
+ if(modalState.type==="api"){
+  return `<div class="modal-bg" id="modalBg"><div class="modal-box" style="max-width:560px">
+   <div class="modal-head">
+    <h3>Gemini API 연동 설정</h3>
+    <button type="button" class="btn sm sub" id="closeModalBtn">닫기</button>
+   </div>
+   <div class="modal-body">
+    <p class="small" style="margin-top:0">본인의 Google AI Studio(<a href="https://aistudio.google.com/apikey" target="_blank" rel="noopener">aistudio.google.com/apikey</a>)에서 발급한 Gemini API 키를 넣으면 6단계 문장 생성 등 AI 기능을 사용할 수 있습니다. 키는 이 브라우저에만 저장되고 백업 JSON에는 포함되지 않습니다.</p>
+    <label>Gemini API 키 ${geminiKey()?'<span class="good">(저장됨)</span>':''}</label>
+    <input id="modalGeminiKey" type="password" autocomplete="off" placeholder="${geminiKey()?"저장됨 — 변경 시 새 키 입력":"AIza... 키 붙여넣기"}">
+    <label>모델 이름</label>
+    <input id="modalGeminiModel" value="${esc(geminiModel())}" placeholder="gemini-2.5-flash">
+    <div class="inline-row" style="margin-top:12px">
+     <button type="button" class="btn navy" id="modalSaveGemini">키 저장</button>
+     <button type="button" class="btn sub" id="modalTestGemini">연결 테스트</button>
+     <button type="button" class="btn danger" id="modalDelGemini">키 삭제</button>
+    </div>
+    ${geminiMsg?`<div class="notice info" style="margin-top:12px">${esc(geminiMsg)}</div>`:""}
    </div>
   </div></div>`;
  }
