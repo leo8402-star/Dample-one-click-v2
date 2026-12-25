@@ -36,19 +36,102 @@ NS_MAP = {
 for prefix, uri in NS_MAP.items():
     ET.register_namespace(prefix, uri)
 
-HP = f"{{{NS_MAP['hp']}}}"
+
+def build_bf_solid_lookup(hdr_root):
+    """Map any borderFillIDRef with DOUBLE_SLIM topBorder to an exact SOLID-top counterpart in header.xml."""
+    def bf_sig(bf):
+        def side(name):
+            el = bf.find(f"./hh:{name}", NS_MAP)
+            return (el.attrib.get("type"), el.attrib.get("width"), el.attrib.get("color")) if el is not None else None
+        fill = bf.find(".//hh:winBrush", NS_MAP)
+        f_sig = (fill.attrib.get("faceColor"), fill.attrib.get("hatchColor")) if fill is not None else None
+        return (side("leftBorder"), side("rightBorder"), side("topBorder"), side("bottomBorder"), f_sig)
+
+    sigs = {}
+    by_id = {}
+    for bf in hdr_root.findall(".//hh:borderFill", NS_MAP):
+        bid = bf.attrib["id"]
+        s = bf_sig(bf)
+        by_id[bid] = s
+        sigs.setdefault(s, []).append(bid)
+
+    solid_map = {}
+    thin_bot_map = {}
+    for bid, s in by_id.items():
+        # 1. Replace DOUBLE_SLIM top with SOLID top
+        if s[2] and s[2][0] == "DOUBLE_SLIM":
+            for w in ("0.12 mm", "0.1 mm", "0.4 mm"):
+                cand = (s[0], s[1], ("SOLID", w, s[2][2]), s[3], s[4])
+                if cand in sigs:
+                    solid_map[bid] = sigs[cand][0]
+                    break
+        # 2. Replace thick bottom (0.4 mm) with thin bottom (0.12/0.1 mm) for middle rows
+        if s[3] and s[3][0] == "SOLID" and s[3][1] in ("0.4 mm", "0.5 mm", "0.7 mm"):
+            for w in ("0.12 mm", "0.1 mm"):
+                cand = (s[0], s[1], s[2], ("SOLID", w, s[3][2]), s[4])
+                if cand in sigs:
+                    thin_bot_map[bid] = sigs[cand][0]
+                    break
+    return solid_map, thin_bot_map
 
 
-def q(tag):
-    return f"{HP}{tag}"
+def row_bf_map(tr):
+    out = {}
+    for tc in tr.findall("./hp:tc", NS_MAP):
+        addr = tc.find("./hp:cellAddr", NS_MAP)
+        if addr is not None:
+            out[addr.attrib["colAddr"]] = tc.attrib.get("borderFillIDRef", "")
+    return out
+
+
+def extract_table_bf_spec(tbl, header_cnt, footer_cnt, solid_map, thin_bot_map):
+    """
+    Extract exact {first, mid, last, single} borderFill maps for dynamic body rows so:
+      - Row 0 (right below header) keeps crisp DOUBLE_SLIM top border
+      - Middle rows (1..N-2) NEVER repeat DOUBLE_SLIM top borders (always SOLID top & thin bottom)
+      - Last row (N-1) gets exact bottom-edge borderFill (SOLID top, outer bottom)
+    """
+    trs = tbl.findall("./hp:tr", NS_MAP)
+    b_start = header_cnt
+    b_end = len(trs) - footer_cnt
+    if b_end <= b_start:
+        return None
+    first_raw = row_bf_map(trs[b_start])
+    last_raw = row_bf_map(trs[b_end - 1])
+    if b_end - b_start >= 3:
+        mid_raw = row_bf_map(trs[b_start + 1])
+    elif b_end - b_start == 2:
+        # Derive mid from last_raw but with thin bottom border
+        mid_raw = {c: thin_bot_map.get(bf, bf) for c, bf in last_raw.items()}
+    else:
+        # Single body row in original (e.g. TBL#22): convert DOUBLE_SLIM top -> SOLID top for mid/last
+        last_raw = {c: solid_map.get(bf, bf) for c, bf in first_raw.items()}
+        mid_raw = {c: thin_bot_map.get(bf, bf) for c, bf in last_raw.items()}
+
+    # Ensure every col in first_raw exists in mid_raw and last_raw (handles col 0 rowSpan in original)
+    first_multi = {c: thin_bot_map.get(bf, bf) for c, bf in first_raw.items()} if b_end - b_start == 1 else dict(first_raw)
+    mid = {}
+    last = {}
+    for c, fbf in first_raw.items():
+        mbf = mid_raw.get(c, solid_map.get(fbf, fbf))
+        # Guarantee mid never keeps DOUBLE_SLIM top border
+        mbf = solid_map.get(mbf, mbf)
+        lbf = last_raw.get(c, solid_map.get(fbf, fbf))
+        lbf = solid_map.get(lbf, lbf)
+        mid[c] = mbf
+        last[c] = lbf
+    return {"single": first_raw, "first": first_multi, "mid": mid, "last": last}
+
+
+def set_flowable_table(tbl):
+    """Allow multi-row tables to start directly below their heading/banner and split cleanly across pages."""
+    tbl.set("pageBreak", "CELL")
+    pos = tbl.find("./hp:pos", NS_MAP)
+    if pos is not None:
+        pos.set("treatAsChar", "0")
 
 
 def prune_table_rows(tbl, keep_indices, reset_rowspan_on=None):
-    """
-    Keep only rows at `keep_indices` (0-based in original table),
-    resetting rowSpan="1" on rows whose original index is in `reset_rowspan_on`,
-    then re-indexing cellAddr/@rowAddr sequentially and updating rowCnt.
-    """
     reset_rowspan_on = set(reset_rowspan_on or [])
     orig_trs = tbl.findall("./hp:tr", NS_MAP)
     kept = []
@@ -60,10 +143,8 @@ def prune_table_rows(tbl, keep_indices, reset_rowspan_on=None):
                 if sp is not None:
                     sp.set("rowSpan", "1")
         kept.append(tr)
-    # Remove all existing tr children
     for tr in list(orig_trs):
         tbl.remove(tr)
-    # Re-append kept rows with sequential rowAddr
     for new_r, tr in enumerate(kept):
         for tc in tr.findall("./hp:tc", NS_MAP):
             addr = tc.find("./hp:cellAddr", NS_MAP)
@@ -74,7 +155,6 @@ def prune_table_rows(tbl, keep_indices, reset_rowspan_on=None):
 
 
 def validate_all_tables(root):
-    """Verify every table has a complete, non-overlapping 2D cell grid."""
     tbls = root.findall(".//hp:tbl", NS_MAP)
     for ti, tbl in enumerate(tbls):
         rc = int(tbl.attrib["rowCnt"])
@@ -106,49 +186,51 @@ def validate_all_tables(root):
 def main():
     with zipfile.ZipFile(SRC_HWPX, "r") as zin:
         sec_raw = zin.read("Contents/section0.xml").decode("utf-8")
+        hdr_raw = zin.read("Contents/header.xml").decode("utf-8")
         orig_entries = [(info, zin.read(info.filename)) for info in zin.infolist()]
 
-    # Capture original root opening tag xmlns attributes so every declaration is preserved
     root = ET.fromstring(sec_raw)
+    hdr_root = ET.fromstring(hdr_raw)
+    solid_map, thin_bot_map = build_bf_solid_lookup(hdr_root)
+
     ps = list(root)
     assert len(ps) == 373, f"Expected 373 top-level paragraphs, got {len(ps)}"
-
-    # Locate original tables (document order)
     orig_tbls = root.findall(".//hp:tbl", NS_MAP)
     assert len(orig_tbls) == 61, f"Expected 61 tables, got {len(orig_tbls)}"
 
+    # 0. Extract exact first/mid/last borderFill specs BEFORE pruning rows!
+    bf_specs = {
+        "sec2MgmtP": extract_table_bf_spec(orig_tbls[7], 1, 0, solid_map, thin_bot_map),
+        "sec2OrgP": extract_table_bf_spec(orig_tbls[9], 1, 0, solid_map, thin_bot_map),
+        "sec3HoursTblP": extract_table_bf_spec(orig_tbls[10], 3, 2, solid_map, thin_bot_map),
+        "sec3AutoHoursP": extract_table_bf_spec(orig_tbls[21], 1, 2, solid_map, thin_bot_map),
+        "sec3AutoDiffP": extract_table_bf_spec(orig_tbls[22], 2, 0, solid_map, thin_bot_map),
+        "sec4TopicTblP": extract_table_bf_spec(orig_tbls[34], 1, 1, solid_map, thin_bot_map),
+        "sec4FieldTripP": extract_table_bf_spec(orig_tbls[56], 1, 0, solid_map, thin_bot_map),
+        "sec4SubjLastRow": row_bf_map(orig_tbls[23].findall("./hp:tr", NS_MAP)[-1]),
+    }
+
+    # Allow large / dynamic tables to flow seamlessly directly under their heading/banner without blank-page jumps
+    for ti in (10, 21, 23, 34, 56, 57):
+        set_flowable_table(orig_tbls[ti])
+
     # 1. Prune dynamic tables to clean header + 1 unmerged prototype row (+ footer/sum row)
-    # TBL#09: Ⅱ-4 학년 경영 조직 (3x7 -> header 0 + proto 1)
     prune_table_rows(orig_tbls[9], [0, 1])
-    # TBL#10: Ⅲ-1 교과별 연간 배당 기준 (10x14 -> headers 0,1,2 + proto subj 3 + 창체 8 + 계 9)
     prune_table_rows(orig_tbls[10], [0, 1, 2, 3, 8, 9], reset_rowspan_on=[3])
-    # TBL#13: Ⅲ-2 1학기 연간 시간 운영 계획 (25x19 -> headers 0,1,2 + proto 3 + 계 24)
     prune_table_rows(orig_tbls[13], [0, 1, 2, 3, 24], reset_rowspan_on=[3])
-    # TBL#14: Ⅲ-2 2학기 연간 시간 운영 계획 (29x19 -> headers 0,1,2 + proto 3 + 계 28)
     prune_table_rows(orig_tbls[14], [0, 1, 2, 3, 28], reset_rowspan_on=[3])
-    # TBL#15: Ⅲ-3 교육과정 연간지도 계획 (23x10 -> headers 0,1 + proto 2 + 계 22)
     prune_table_rows(orig_tbls[15], [0, 1, 2, 22], reset_rowspan_on=[2])
-    # TBL#21: Ⅲ-4 다. 시수 운영 (8x6 -> header 0 + proto subj 1 + 창체 6 + 계 7)
     prune_table_rows(orig_tbls[21], [0, 1, 6, 7], reset_rowspan_on=[1])
-    # TBL#22: Ⅲ-4 라. 과목별 증감 운영 계획 (3x6 -> headers 0,1 + proto 2)
     prune_table_rows(orig_tbls[22], [0, 1, 2])
-    # TBL#23: Ⅳ-1 교과 운영 계획 (14x3 -> 목표 0 + 교과역량 1 + 성취기준 2 + 핵심아이디어 3)
     prune_table_rows(orig_tbls[23], [0, 1, 2, 3])
-    # TBL#31: Ⅳ-2 바. 1학기 창체 (84x8 -> headers 0,1 + proto 2 + sum 83)
     prune_table_rows(orig_tbls[31], [0, 1, 2, 83], reset_rowspan_on=[2])
-    # TBL#32: Ⅳ-2 바. 2학기 창체 (58x8 -> headers 0,1 + proto 2 + sum 57)
     prune_table_rows(orig_tbls[32], [0, 1, 2, 57], reset_rowspan_on=[2])
-    # TBL#33: Ⅳ-3 학교 안전교육 7대 표준안 (54x8 -> headers 0,1 + proto 2 + sum 53)
     prune_table_rows(orig_tbls[33], [0, 1, 2, 53], reset_rowspan_on=[2])
-    # TBL#34: Ⅳ-3 범교과 개별 계획표 (17x5 -> header 0 + proto 1 + sum 16)
     prune_table_rows(orig_tbls[34], [0, 1, 16])
-    # TBL#56: Ⅳ-4 현장체험학습 (3x7 -> header 0 + proto 1)
     prune_table_rows(orig_tbls[56], [0, 1])
-    # TBL#57: Ⅳ-5 프로젝트 학습 계획 (22x8 -> header 0 + proto 1)
     prune_table_rows(orig_tbls[57], [0, 1], reset_rowspan_on=[1])
 
-    # 2. Prune redundant top-level paragraph ranges (keep exact landmark objects)
-    # Mark landmark paragraphs by object id BEFORE removing paragraphs
+    # 2. Mark landmark paragraphs before pruning duplicate blocks
     landmarks_p = {
         "coverYear": ps[0],
         "coverTitleTblP": ps[3],
@@ -197,9 +279,9 @@ def main():
     }
 
     remove_ranges = [
-        range(119, 151),  # Duplicate Ⅲ-3 tables (TBL#16..TBL#18) & empty spacers
-        range(174, 187),  # Duplicate Ⅳ-1 subject banners/tables (math/ba/seul/jeul)
-        range(235, 302),  # Duplicate Ⅳ-3 topic headings & tables (TBL#35..TBL#55)
+        range(119, 151),
+        range(174, 187),
+        range(235, 302),
     ]
     to_remove = set()
     for rng in remove_ranges:
@@ -211,13 +293,10 @@ def main():
     new_ps = list(root)
     new_tbls = root.findall(".//hp:tbl", NS_MAP)
 
-    # Validate 100% of remaining tables
     valid_cnt = validate_all_tables(root)
     print(f"Validated {valid_cnt} tables in pruned template (top-level paragraphs: {len(new_ps)}).")
 
-    # Build landmark index map
     p_idx_map = {k: new_ps.index(el) for k, el in landmarks_p.items()}
-    # Map tables inside landmark paragraphs directly
     tbl_by_obj = {el: i for i, el in enumerate(new_tbls)}
     t_idx_map = {}
     for k, pel in landmarks_p.items():
@@ -227,19 +306,15 @@ def main():
         elif len(ts) > 1:
             t_idx_map[k] = [tbl_by_obj[x] for x in ts]
 
-    # Serialize pruned section0.xml preserving ALL original xmlns declarations on <hs:sec>
     sec_xml = ET.tostring(root, encoding="unicode")
     assert "ns0:" not in sec_xml and "ns1:" not in sec_xml, "Namespace mangling detected!"
-    # Restore all 14 xmlns declarations on <hs:sec ...> (ET only writes used ones)
     orig_sec_open = re.search(r"<hs:sec\b[^>]*>", sec_raw).group(0)
     sec_xml = re.sub(r"<hs:sec\b[^>]*>", orig_sec_open, sec_xml, count=1)
     sec_xml = '<?xml version="1.0" encoding="UTF-8" standalone="yes" ?>' + sec_xml
     sec_bytes = sec_xml.encode("utf-8")
 
-    # Repack pruned template ZIP in memory (preserving exact BinData, header.xml, mimetype)
     buf = io.BytesIO()
     with zipfile.ZipFile(buf, "w", compression=zipfile.ZIP_DEFLATED, compresslevel=9) as zout:
-        # Write mimetype first uncompressed (HWPX / OCF spec)
         for info, data in orig_entries:
             if info.filename == "mimetype":
                 zi = zipfile.ZipInfo("mimetype")
@@ -256,7 +331,7 @@ def main():
     zip_bytes = buf.getvalue()
     b64 = base64.b64encode(zip_bytes).decode("ascii")
 
-    tpl_map = {"p": p_idx_map, "t": t_idx_map, "pCount": len(new_ps), "tCount": len(new_tbls)}
+    tpl_map = {"p": p_idx_map, "t": t_idx_map, "bf": bf_specs, "pCount": len(new_ps), "tCount": len(new_tbls)}
 
     js_out = (
         "/* ---------- 실제 경운초 공식 HWPX 마스터 서식 틀 (100% 원본 스타일·이미지·도형 보존) ---------- */\n"
@@ -267,13 +342,8 @@ def main():
     with open(OUT_JS, "w", encoding="utf-8") as f:
         f.write(js_out)
 
-    print(
-        f"Wrote {OUT_JS}: ZIP={len(zip_bytes)/1024:.1f} KB, "
-        f"section0.xml={len(sec_bytes)/1024:.1f} KB (down from {len(sec_raw)/1024:.1f} KB), "
-        f"JS={len(js_out)/1024:.1f} KB"
-    )
-    print("TPL_MAP.p:", json.dumps(p_idx_map, ensure_ascii=False))
-    print("TPL_MAP.t:", json.dumps(t_idx_map, ensure_ascii=False))
+    print(f"Wrote {OUT_JS}: ZIP={len(zip_bytes)/1024:.1f} KB, JS={len(js_out)/1024:.1f} KB")
+    print("BF_SPECS:", json.dumps(bf_specs, ensure_ascii=False))
 
 
 if __name__ == "__main__":

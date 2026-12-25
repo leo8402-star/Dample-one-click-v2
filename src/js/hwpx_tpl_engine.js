@@ -136,9 +136,22 @@ function _reindexTable(tbl){
  tbl.setAttribute("rowCnt",String(trs.length));
 }
 
+/* <hp:t> 내부의 <hp:tab/> 등 자식 요소는 보존하고 텍스트 노드(TEXT_NODE)만 치환 */
+function _replaceTextNodesOnly(el,search,repl){
+ let changed=false;
+ for(let n=el.firstChild;n;n=n.nextSibling){
+  if(n.nodeType===3&&n.nodeValue&&n.nodeValue.includes(search)){
+   n.nodeValue=n.nodeValue.replace(search,repl);
+   changed=true;
+  }
+ }
+ return changed;
+}
+
 /* 헤더 headerCnt행 + 푸터 footerCnt행을 유지하고, 가운데 동적 데이터 행을 rowsData로 교체
-   rowsData: Array<Object<colAddr, string|string[]>> */
-function _rebuildDynamicRows(tbl,headerCnt,footerCnt,rowsData){
+   rowsData: Array<Object<colAddr, string|string[]>>
+   bfSpec?: {single, first, mid, last} — 행 위치별 원본 borderFillIDRef 적용 (중간 행 이중선 반복 방지) */
+function _rebuildDynamicRows(tbl,headerCnt,footerCnt,rowsData,bfSpec){
  const origTrs=_getTrs(tbl);
  if(origTrs.length<=headerCnt+footerCnt)return;
  const protoTr=origTrs[headerCnt].cloneNode(true);
@@ -154,12 +167,17 @@ function _rebuildDynamicRows(tbl,headerCnt,footerCnt,rowsData){
   tbl.removeChild(origTrs[i]);
  }
  const list=rowsData.length?rowsData:[{}];
- for(const rowObj of list){
+ const total=list.length;
+ list.forEach((rowObj,ri)=>{
   const tr=protoTr.cloneNode(true);
-  // 모든 셀 초기화 후 지정된 col만 채움
+  const bfMap=bfSpec?(total===1?bfSpec.single:(ri===0?bfSpec.first:(ri===total-1?bfSpec.last:bfSpec.mid))):null;
+  // 모든 셀 초기화 후 지정된 col만 채움 + 행 위치별 borderFillIDRef 적용
   _getTcs(tr).forEach(tc=>{
    const addr=_firstChild(tc,"cellAddr");
    const c=addr?+addr.getAttribute("colAddr"):-1;
+   if(bfMap&&bfMap[String(c)]){
+    tc.setAttribute("borderFillIDRef",bfMap[String(c)]);
+   }
    if(Object.prototype.hasOwnProperty.call(rowObj,c)){
     _setCellLines(tc,rowObj[c]);
    }else{
@@ -168,7 +186,7 @@ function _rebuildDynamicRows(tbl,headerCnt,footerCnt,rowsData){
   });
   if(firstFooter)tbl.insertBefore(tr,firstFooter);
   else tbl.appendChild(tr);
- }
+ });
  _reindexTable(tbl);
 }
 
@@ -495,6 +513,21 @@ function _fillSubjectOpTable(tbl,grade,subjObj,curData,bandMap,gd){
    tbl.appendChild(trIdea);
   }
  }
+ // 배너 바로 아래에서 페이지 끊김 없이 자연스럽게 시작·분할되도록 보장
+ tbl.setAttribute("pageBreak","CELL");
+ const pos=_firstChild(tbl,"pos");
+ if(pos)pos.setAttribute("treatAsChar","0");
+ // 마지막 행 외곽 하단 테두리 적용
+ const lastBf=HWPX_TPL_MAP.bf&&HWPX_TPL_MAP.bf.sec4SubjLastRow;
+ const finalTrs=_getTrs(tbl);
+ if(lastBf&&finalTrs.length>2){
+  const lastTr=finalTrs[finalTrs.length-1];
+  _getTcs(lastTr).forEach(tc=>{
+   const addr=_firstChild(tc,"cellAddr");
+   const c=addr?addr.getAttribute("colAddr"):"";
+   if(lastBf[c])tc.setAttribute("borderFillIDRef",lastBf[c]);
+  });
+ }
  _reindexTable(tbl);
 }
 
@@ -542,6 +575,9 @@ function _buildEvalTableParagraph(protoFieldTripP,doc,grade){
  pClone.removeAttribute("pageBreak");
  const tbl=elsByLocal(pClone,"tbl")[0];
  if(!tbl)return null;
+ tbl.setAttribute("pageBreak","CELL");
+ const pos=_firstChild(tbl,"pos");
+ if(pos)pos.setAttribute("treatAsChar","0");
 
  // 7열 너비 재조정 (합계 48220 유지 — 원본 A4 세로 표 너비와 100% 일치)
  const colWidths=[4000,4600,7200,8800,5200,14620,3800];
@@ -576,7 +612,7 @@ function _buildEvalTableParagraph(protoFieldTripP,doc,grade){
  if(!rowsData.length){
   rowsData.push({0:"-",1:"-",2:"등록된 평가계획이 없습니다.",3:"-",4:"-",5:"-",6:"-"});
  }
- _rebuildDynamicRows(tbl,1,0,rowsData);
+ _rebuildDynamicRows(tbl,1,0,rowsData,HWPX_TPL_MAP.bf&&HWPX_TPL_MAP.bf.sec4FieldTripP);
  return pClone;
 }
 
@@ -648,15 +684,18 @@ async function buildCurriculumHwpxFromTemplate(grade){
   _setCell(schTrs[1],1,`${sc.year}학년도 ${grade}학년 교육과정 편성·운영 계획`);
  }
 
- // ===== [차례] =====
- const tocOffTs=elsByLocal(P.tocOffice,"t");
- tocOffTs.forEach(t=>{
-  if(t.textContent.includes("대구·서부"))t.textContent=t.textContent.replace("대구·서부 교육의 방향",officeName);
- });
- const tocSchTs=elsByLocal(P.tocSchool,"t");
- tocSchTs.forEach(t=>{
-  if(t.textContent.includes("경운"))t.textContent=t.textContent.replace("경운 교육의 방향",`${schShort} 교육의 방향`);
- });
+ // ===== [차례] (<hp:tab/> 점선 리더를 100% 보존하기 위해 TEXT_NODE만 치환) =====
+ const BF=HWPX_TPL_MAP.bf||{};
+ if(officeName!=="대구·서부 교육의 방향"){
+  elsByLocal(P.tocOffice,"t").forEach(t=>{
+   if(_replaceTextNodesOnly(t,"대구·서부 교육의 방향",officeName))_stripLineseg(P.tocOffice);
+  });
+ }
+ if(schShort!=="경운"){
+  elsByLocal(P.tocSchool,"t").forEach(t=>{
+   if(_replaceTextNodesOnly(t,"경운 교육의 방향",`${schShort} 교육의 방향`))_stripLineseg(P.tocSchool);
+  });
+ }
 
  // ===== [Ⅰ-1. 교육청 교육의 방향] =====
  _setDirectParaText(P.sec1OfficeTitle,`1. ${officeName}`);
@@ -730,7 +769,7 @@ async function buildCurriculumHwpxFromTemplate(grade){
   1:p.focus||"",
   2:p.action||""
  }));
- if(priRows.length)_rebuildDynamicRows(T.sec2MgmtP,1,0,priRows);
+ if(priRows.length)_rebuildDynamicRows(T.sec2MgmtP,1,0,priRows,BF.sec2MgmtP);
 
  // 3. 학년 교육 특색
  const specLines=String(doc.specialFeature||"").split(/\r?\n/).map(x=>x.trim()).filter(Boolean)
@@ -747,7 +786,7 @@ async function buildCurriculumHwpxFromTemplate(grade){
   5:c.gradeDuty||"",
   6:c.clubName||""
  }));
- _rebuildDynamicRows(T.sec2OrgP,1,0,orgRows);
+ _rebuildDynamicRows(T.sec2OrgP,1,0,orgRows,BF.sec2OrgP);
 
  // ===== [Ⅲ-1. 편제와 시간 배당] =====
  const subjOnly=gd.subjects.filter(s=>s.name!=="창체");
@@ -782,7 +821,7 @@ async function buildCurriculumHwpxFromTemplate(grade){
    11:String(bTot),12:(bDiff>0?"+":"")+bDiff,13:rB
   });
  });
- _rebuildDynamicRows(T.sec3HoursTblP,3,2,hoursRows);
+ _rebuildDynamicRows(T.sec3HoursTblP,3,2,hoursRows,BF.sec3HoursTblP);
  _mergeSingleSpan(T.sec3HoursTblP,3,3+hoursRows.length,0,"교\n과");
 
  // 창체 행 & 합계 행
@@ -888,7 +927,7 @@ async function buildCurriculumHwpxFromTemplate(grade){
   autoBaseSum+=b;autoAnnSum+=a;
   return {0:"교과",1:s.name,2:String(b),3:(d>0?"+":"")+d,4:String(a),5:b?Math.round((d/b)*100)+"%":"0%"};
  });
- _rebuildDynamicRows(T.sec3AutoHoursP,1,2,autoRows);
+ _rebuildDynamicRows(T.sec3AutoHoursP,1,2,autoRows,BF.sec3AutoHoursP);
  _mergeSingleSpan(T.sec3AutoHoursP,1,1+autoRows.length,0,"교과");
  const ahTrs=_getTrs(T.sec3AutoHoursP);
  const creB=+creObj.base||0, creA=cCurAnn, creD=creA-creB;
@@ -913,7 +952,7 @@ async function buildCurriculumHwpxFromTemplate(grade){
    };
   })
   :[{0:"1",1:"전 교과",2:String(allB),3:String(allA),4:"0",5:"2022 개정 교육과정 기준 시수 준수 운영"}];
- _rebuildDynamicRows(T.sec3AutoDiffP,2,0,diffRows);
+ _rebuildDynamicRows(T.sec3AutoDiffP,2,0,diffRows,BF.sec3AutoDiffP);
 
  // ===== [Ⅳ-1. 교과 운영 계획 (2022 개정 실제 교과별 배너 + 성취기준·핵심아이디어)] =====
  const curBand=(typeof SUBJECT_CURRICULUM_2022!=="undefined"&&SUBJECT_CURRICULUM_2022[bKey])||{};
@@ -934,13 +973,20 @@ async function buildCurriculumHwpxFromTemplate(grade){
   // 둥근 점선 박스 내부 <hp:p> 치환
   const rectPs=elsByLocal(bClone,"p");
   if(rectPs.length)_setDirectParaText(rectPs[0],spacedName);
-  // 박스 옆 학년군 텍스트 치환
+  // 박스 앞뒤 여백 공백 보정(【3~4학년군】/【5~6학년군】 줄바꿈 방지) 및 학년군 텍스트 치환
   _directChildren(bClone,"run").forEach(r=>{
    if(_firstChild(r,"rect"))return;
    _directChildren(r,"t").forEach(t=>{
-    if(t.textContent.includes("【"))t.textContent=bandLbl;
+    if(t.textContent.includes("【")){
+     t.textContent=bandLbl;
+    }else if(/^\s{20,}$/.test(t.textContent)){
+     t.textContent=" ".repeat(44);
+    }else if(t.textContent==="   "){
+     t.textContent="  ";
+    }
    });
   });
+  _stripLineseg(bClone);
 
   const tCloneP=P.sec4SubjTblP.cloneNode(true);
   const tClone=elsByLocal(tCloneP,"tbl")[0];
@@ -1034,7 +1080,7 @@ async function buildCurriculumHwpxFromTemplate(grade){
     0:`${p.sem}학기`,1:p.subject||"-",2:p.unit||"-",3:p.title||"-",4:`${i+1}/${list.length}`
    }))
    :[{0:"-",1:"-",2:"-",3:"배정된 차시가 없습니다.",4:"0"}];
-  _rebuildDynamicRows(tTbl,1,1,tRows);
+  _rebuildDynamicRows(tTbl,1,1,tRows,BF.sec4TopicTblP);
   const tFoot=_getTrs(tTbl)[1+tRows.length];
   if(tFoot){
    _setCell(tFoot,0,`이수시간 (기준 ${t.req}시간)`);
@@ -1051,7 +1097,7 @@ async function buildCurriculumHwpxFromTemplate(grade){
   0:`${i+1}회`,1:f.date||"",2:f.place||"",3:f.theme||"",4:f.hours||"",5:f.transport||"",6:f.buses||""
  }));
  if(!ftRows.length)ftRows.push({0:"-",1:"-",2:"-",3:"등록된 현장체험학습이 없습니다.",4:"-",5:"-",6:"-"});
- _rebuildDynamicRows(T.sec4FieldTripP,1,0,ftRows);
+ _rebuildDynamicRows(T.sec4FieldTripP,1,0,ftRows,BF.sec4FieldTripP);
 
  // ===== [Ⅳ-5. 교육과정 재구성(프로젝트) 학습 계획] =====
  const projRows=[], projKeys=[];
