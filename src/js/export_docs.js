@@ -1087,11 +1087,18 @@ const CLEAN_FILE_PREFIX={
 async function exportDocHwpx(kind,opts={}){
  try{
   const meta=DOC_CATALOG.find(d=>d.id===kind)||{label:kind,landscape:false};
-  const html=buildDocHtml(kind,opts);
-  const title=`${S.school.name||"학교"} ${S.school.year} ${meta.label}`;
-  const blob=await buildHwpxFromHtml(html,title,meta.landscape);
-  const prefix=CLEAN_FILE_PREFIX[kind]||kind;
-  const fname=`${prefix}_${opts.grade||curGradeStr()}학년_${todayCompact()}.hwpx`;
+  const targetGrade=String(opts.grade||curGradeStr());
+  let blob, fname;
+  if(kind==="curriculum"&&typeof buildCurriculumHwpxFromTemplate==="function"){
+   blob=await buildCurriculumHwpxFromTemplate(targetGrade);
+   fname=`(붙임)${S.school.year}학년도_${targetGrade}학년_교육과정_편성·운영_계획.hwpx`;
+  }else{
+   const html=buildDocHtml(kind,opts);
+   const title=`${S.school.name||"학교"} ${S.school.year} ${meta.label}`;
+   blob=await buildHwpxFromHtml(html,title,meta.landscape);
+   const prefix=CLEAN_FILE_PREFIX[kind]||kind;
+   fname=`${prefix}_${targetGrade}학년_${todayCompact()}.hwpx`;
+  }
   const url=triggerBlobDownload(fname,blob);
   const sizeKb=(blob.size/1024).toFixed(1);
   showToastHtml(`✔ HWPX 생성 완료 (${sizeKb}KB) · 자동 저장이 안 되면 클릭: <a href="${url}" download="${esc(fname)}" style="color:inherit;text-decoration:underline;font-weight:800">${esc(fname)}</a>`,"ok");
@@ -1144,11 +1151,11 @@ async function exportSelectedGradesHwpx(grades){
   }
   const entries=[];
   for(const g of list){
-   const html=docCurriculum5ChHtml(g);
-   const title=`${S.school.name||"학교"} ${S.school.year}학년도 ${g}학년 교육과정 편성·운영 계획`;
-   const hBlob=await buildHwpxFromHtml(html,title,false);
+   const hBlob=typeof buildCurriculumHwpxFromTemplate==="function"
+    ?await buildCurriculumHwpxFromTemplate(g)
+    :await buildHwpxFromHtml(docCurriculum5ChHtml(g),`${S.school.name||"학교"} ${S.school.year}학년도 ${g}학년 교육과정 편성·운영 계획`,false);
    const bytes=new Uint8Array(await hBlob.arrayBuffer());
-   entries.push({name:`(붙임)${S.school.year}학년도_${g}학년_교육과정_편성운영계획.hwpx`,data:bytes,store:true});
+   entries.push({name:`(붙임)${S.school.year}학년도_${g}학년_교육과정_편성·운영_계획.hwpx`,data:bytes,store:true});
   }
   const zipBlob=await buildZipArchive(entries,"application/zip");
   const tag=list.length===6?"전학년(1-6)":list.join(",")+"학년";
