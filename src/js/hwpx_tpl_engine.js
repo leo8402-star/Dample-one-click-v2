@@ -124,16 +124,33 @@ function _setCell(tr,col,val){
  if(tc)_setCellLines(tc,val);
 }
 
-/* 모든 행의 cellAddr/@rowAddr를 0..N-1로 재정렬하고 tbl/@rowCnt 갱신 */
+/* 모든 행의 cellAddr/@rowAddr를 0..N-1로 재정렬하고 tbl/@rowCnt 및 <hp:sz height> 갱신 */
 function _reindexTable(tbl){
  const trs=_getTrs(tbl);
+ let totalH=0;
  trs.forEach((tr,ri)=>{
+  let rowH=0;
   _getTcs(tr).forEach(tc=>{
    const addr=_firstChild(tc,"cellAddr");
    if(addr)addr.setAttribute("rowAddr",String(ri));
+   const sp=_firstChild(tc,"cellSpan");
+   const sz=_firstChild(tc,"cellSz");
+   if(sz&&(!sp||sp.getAttribute("rowSpan")==="1")){
+    const h=+sz.getAttribute("height")||0;
+    if(h>0&&(!rowH||h<rowH))rowH=h;
+   }
   });
+  totalH+=(rowH||1800);
  });
  tbl.setAttribute("rowCnt",String(trs.length));
+ const tSz=_firstChild(tbl,"sz");
+ if(tSz&&totalH>0)tSz.setAttribute("height",String(totalH));
+ // 표를 감싼 <hp:p>의 오래된 linesegarray 제거 (이전 높이 캐시로 인한 공백 방지)
+ let anc=tbl.parentNode;
+ while(anc&&anc.nodeType===1){
+  if(anc.localName==="p"){_stripLineseg(anc);break;}
+  anc=anc.parentNode;
+ }
 }
 
 /* <hp:t> 내부의 <hp:tab/> 등 자식 요소는 보존하고 텍스트 노드(TEXT_NODE)만 치환 */
@@ -199,6 +216,11 @@ function _mergeSingleSpan(tbl,startRow,endRowExcl,colAddr,label){
  if(firstTc){
   const sp=_firstChild(firstTc,"cellSpan");
   if(sp)sp.setAttribute("rowSpan",String(span));
+  const sz=_firstChild(firstTc,"cellSz");
+  if(sz){
+   const baseH=+sz.getAttribute("height")||1800;
+   sz.setAttribute("height",String(baseH*span));
+  }
   if(label!==undefined)_setCellLines(firstTc,label);
  }
  for(let r=startRow+1;r<endRowExcl&&r<trs.length;r++){
@@ -221,6 +243,11 @@ function _mergeByGroupKey(tbl,startRow,endRowExcl,colAddr,groupKeys){
    if(firstTc){
     const sp=_firstChild(firstTc,"cellSpan");
     if(sp)sp.setAttribute("rowSpan",String(span));
+    const sz=_firstChild(firstTc,"cellSz");
+    if(sz){
+     const baseH=+sz.getAttribute("height")||1800;
+     sz.setAttribute("height",String(baseH*span));
+    }
    }
    for(let r=i+1;r<j;r++){
     const tc=_tcAtCol(trs[r],colAddr);
@@ -707,22 +734,24 @@ async function buildCurriculumHwpxFromTemplate(grade){
   }
  }
 
- // ===== [Ⅰ-2. 학교 교육의 방향] =====
- _setDirectParaText(P.sec1SchoolTitle,`2. ${schShort} 교육의 방향`);
- const dirMainTrs=_getTrs(T.sec1SchoolDirP[0]);
- if(sc.vision)_setCell(dirMainTrs[0],1,sc.vision);
- if(sc.learner)_setCell(dirMainTrs[2],1,sc.learner);
- if(sc.schoolFeatures){
-  const featLines=sc.schoolFeatures.split(/\s*\/\s*|\r?\n/).map(x=>x.trim()).filter(Boolean);
-  if(featLines.length)_setCell(dirMainTrs[8],1,featLines);
- }
- if(sc.schoolFocus){
-  _setCell(dirMainTrs[10],1,sc.schoolFocus.split(/\r?\n/).filter(Boolean));
- }
- const dirPillarTrs=_getTrs(T.sec1SchoolDirP[1]);
- if(sc.pillars&&sc.pillars.length&&dirPillarTrs[0]){
-  for(let i=0;i<4;i++){
-   if(sc.pillars[i])_setCell(dirPillarTrs[0],i,sc.pillars[i]);
+ // ===== [Ⅰ-2. 학교 교육의 방향] (경운초는 원본 2쪽 도표·색상·아이콘 100% 그대로 보존) =====
+ if(!schName.includes("경운")){
+  _setDirectParaText(P.sec1SchoolTitle,`2. ${schShort} 교육의 방향`);
+  const dirMainTrs=_getTrs(T.sec1SchoolDirP[0]);
+  if(sc.vision)_setCell(dirMainTrs[0],1,sc.vision);
+  if(sc.learner)_setCell(dirMainTrs[2],1,sc.learner);
+  if(sc.schoolFeatures){
+   const featLines=sc.schoolFeatures.split(/\s*\/\s*|\r?\n/).map(x=>x.trim()).filter(Boolean);
+   if(featLines.length)_setCell(dirMainTrs[8],1,featLines);
+  }
+  if(sc.schoolFocus){
+   _setCell(dirMainTrs[10],1,sc.schoolFocus.split(/\r?\n/).filter(Boolean));
+  }
+  const dirPillarTrs=_getTrs(T.sec1SchoolDirP[1]);
+  if(sc.pillars&&sc.pillars.length&&dirPillarTrs[0]){
+   for(let i=0;i<4;i++){
+    if(sc.pillars[i])_setCell(dirPillarTrs[0],i,sc.pillars[i]);
+   }
   }
  }
 

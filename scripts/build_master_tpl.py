@@ -2,11 +2,18 @@
 """
 Build the pruned Master HWPX Template Shell (src/js/hwpx_master_tpl.js)
 directly from the real Gyeongun Elementary official HWPX document.
-Preserves 100% of BinData/*, Contents/header.xml, styles, cover shapes,
-TOC, section banners, and table formatting while pruning redundant rows/blocks
-to keep the standalone HTML bundle compact and deterministic.
+Preserves 100% of BinData/*, styles, cover shapes, Page 2 (경운 교육의 방향),
+TOC, section banners, and table formatting while:
+  - Normalizing pruned prototype row cellSz/@height so vertically merged prototype cells
+    never inflate single rows into multi-row giant gaps
+  - Adding keepWithNext="1" paraPr clones in Contents/header.xml and applying them to all
+    chapter/section/table headings so table titles (e.g. ◐ 평상기... ◑, ▣ ...) always stay
+    glued to their table when flowing across page boundaries
+  - Setting treatAsChar="0" pageBreak="CELL" on large/dynamic tables so tables start
+    immediately beneath their headings without leaving blank pages
 """
 import base64
+import copy
 import io
 import json
 import os
@@ -58,14 +65,12 @@ def build_bf_solid_lookup(hdr_root):
     solid_map = {}
     thin_bot_map = {}
     for bid, s in by_id.items():
-        # 1. Replace DOUBLE_SLIM top with SOLID top
         if s[2] and s[2][0] == "DOUBLE_SLIM":
             for w in ("0.12 mm", "0.1 mm", "0.4 mm"):
                 cand = (s[0], s[1], ("SOLID", w, s[2][2]), s[3], s[4])
                 if cand in sigs:
                     solid_map[bid] = sigs[cand][0]
                     break
-        # 2. Replace thick bottom (0.4 mm) with thin bottom (0.12/0.1 mm) for middle rows
         if s[3] and s[3][0] == "SOLID" and s[3][1] in ("0.4 mm", "0.5 mm", "0.7 mm"):
             for w in ("0.12 mm", "0.1 mm"):
                 cand = (s[0], s[1], s[2], ("SOLID", w, s[3][2]), s[4])
@@ -73,6 +78,31 @@ def build_bf_solid_lookup(hdr_root):
                     thin_bot_map[bid] = sigs[cand][0]
                     break
     return solid_map, thin_bot_map
+
+
+def add_keep_with_next_para_prs(hdr_root, orig_ids):
+    """Clone selected <hh:paraPr> definitions in header.xml with keepWithNext='1' and widowOrphan='1'."""
+    pprops = hdr_root.find(".//hh:paraProperties", NS_MAP)
+    existing = pprops.findall("./hh:paraPr", NS_MAP)
+    next_id = max(int(x.attrib["id"]) for x in existing) + 1
+    by_id = {x.attrib["id"]: x for x in existing}
+    kwn_map = {}
+    for oid in sorted(set(orig_ids), key=int):
+        src = by_id.get(str(oid))
+        if src is None:
+            continue
+        cloned = copy.deepcopy(src)
+        cloned.set("id", str(next_id))
+        br = cloned.find("./hh:breakSetting", NS_MAP)
+        if br is not None:
+            br.set("keepWithNext", "1")
+            br.set("widowOrphan", "1")
+            br.set("keepLines", "1")
+        pprops.append(cloned)
+        kwn_map[str(oid)] = str(next_id)
+        next_id += 1
+    pprops.set("itemCnt", str(len(pprops.findall("./hh:paraPr", NS_MAP))))
+    return kwn_map
 
 
 def row_bf_map(tr):
@@ -85,12 +115,6 @@ def row_bf_map(tr):
 
 
 def extract_table_bf_spec(tbl, header_cnt, footer_cnt, solid_map, thin_bot_map):
-    """
-    Extract exact {first, mid, last, single} borderFill maps for dynamic body rows so:
-      - Row 0 (right below header) keeps crisp DOUBLE_SLIM top border
-      - Middle rows (1..N-2) NEVER repeat DOUBLE_SLIM top borders (always SOLID top & thin bottom)
-      - Last row (N-1) gets exact bottom-edge borderFill (SOLID top, outer bottom)
-    """
     trs = tbl.findall("./hp:tr", NS_MAP)
     b_start = header_cnt
     b_end = len(trs) - footer_cnt
@@ -101,47 +125,57 @@ def extract_table_bf_spec(tbl, header_cnt, footer_cnt, solid_map, thin_bot_map):
     if b_end - b_start >= 3:
         mid_raw = row_bf_map(trs[b_start + 1])
     elif b_end - b_start == 2:
-        # Derive mid from last_raw but with thin bottom border
         mid_raw = {c: thin_bot_map.get(bf, bf) for c, bf in last_raw.items()}
     else:
-        # Single body row in original (e.g. TBL#22): convert DOUBLE_SLIM top -> SOLID top for mid/last
         last_raw = {c: solid_map.get(bf, bf) for c, bf in first_raw.items()}
         mid_raw = {c: thin_bot_map.get(bf, bf) for c, bf in last_raw.items()}
 
-    # Ensure every col in first_raw exists in mid_raw and last_raw (handles col 0 rowSpan in original)
     first_multi = {c: thin_bot_map.get(bf, bf) for c, bf in first_raw.items()} if b_end - b_start == 1 else dict(first_raw)
     mid = {}
     last = {}
     for c, fbf in first_raw.items():
-        mbf = mid_raw.get(c, solid_map.get(fbf, fbf))
-        # Guarantee mid never keeps DOUBLE_SLIM top border
-        mbf = solid_map.get(mbf, mbf)
-        lbf = last_raw.get(c, solid_map.get(fbf, fbf))
-        lbf = solid_map.get(lbf, lbf)
+        mbf = solid_map.get(mid_raw.get(c, solid_map.get(fbf, fbf)), mid_raw.get(c, solid_map.get(fbf, fbf)))
+        lbf = solid_map.get(last_raw.get(c, solid_map.get(fbf, fbf)), last_raw.get(c, solid_map.get(fbf, fbf)))
         mid[c] = mbf
         last[c] = lbf
     return {"single": first_raw, "first": first_multi, "mid": mid, "last": last}
 
 
 def set_flowable_table(tbl):
-    """Allow multi-row tables to start directly below their heading/banner and split cleanly across pages."""
     tbl.set("pageBreak", "CELL")
     pos = tbl.find("./hp:pos", NS_MAP)
     if pos is not None:
         pos.set("treatAsChar", "0")
 
 
-def prune_table_rows(tbl, keep_indices, reset_rowspan_on=None):
+def prune_table_rows(tbl, keep_indices, reset_rowspan_on=None, override_row_height=None):
+    """
+    Prune rows to keep_indices, reset rowSpan='1' on prototype rows,
+    AND normalize cellSz/@height on reset rows to single-row height so previously merged
+    tall cells (e.g. 5x row height = 11145) never create huge blank gaps!
+    """
     reset_rowspan_on = set(reset_rowspan_on or [])
     orig_trs = tbl.findall("./hp:tr", NS_MAP)
     kept = []
     for idx in keep_indices:
         tr = orig_trs[idx]
         if idx in reset_rowspan_on:
-            for tc in tr.findall("./hp:tc", NS_MAP):
+            tcs = tr.findall("./hp:tc", NS_MAP)
+            # Determine normal 1-row cell height from cells whose original rowSpan == 1
+            single_heights = []
+            for tc in tcs:
+                sp = tc.find("./hp:cellSpan", NS_MAP)
+                sz = tc.find("./hp:cellSz", NS_MAP)
+                if sp is not None and sz is not None and sp.attrib.get("rowSpan", "1") == "1":
+                    single_heights.append(int(sz.attrib["height"]))
+            row_h = override_row_height or (min(single_heights) if single_heights else 1800)
+            for tc in tcs:
                 sp = tc.find("./hp:cellSpan", NS_MAP)
                 if sp is not None:
                     sp.set("rowSpan", "1")
+                sz = tc.find("./hp:cellSz", NS_MAP)
+                if sz is not None:
+                    sz.set("height", str(row_h))
         kept.append(tr)
     for tr in list(orig_trs):
         tbl.remove(tr)
@@ -198,7 +232,7 @@ def main():
     orig_tbls = root.findall(".//hp:tbl", NS_MAP)
     assert len(orig_tbls) == 61, f"Expected 61 tables, got {len(orig_tbls)}"
 
-    # 0. Extract exact first/mid/last borderFill specs BEFORE pruning rows!
+    # 0. Extract exact first/mid/last borderFill specs BEFORE pruning rows
     bf_specs = {
         "sec2MgmtP": extract_table_bf_spec(orig_tbls[7], 1, 0, solid_map, thin_bot_map),
         "sec2OrgP": extract_table_bf_spec(orig_tbls[9], 1, 0, solid_map, thin_bot_map),
@@ -210,13 +244,49 @@ def main():
         "sec4SubjLastRow": row_bf_map(orig_tbls[23].findall("./hp:tr", NS_MAP)[-1]),
     }
 
+    # 0b. Create keepWithNext="1" paraPr clones in header.xml & apply to EVERY heading/table-title paragraph!
+    # So whenever a table moves to the next page (e.g. ◐ 평상기... ◑, ▣ ...), its title moves cleanly WITH it!
+    kwn_para_indices = [
+        71,  # 3. 학년 실태 분석
+        74, 76, 81, 85, 88,  # Ⅱ장 제목 및 1~4 소제목
+        92, 94, 95, 100, 101, 104,  # Ⅲ장 제목, 1. 편제와 시간 배당, 가. 편제, 나. 시간 배당, ◐ 교과별... ◑, ◐ 평상기... ◑
+        116,  # 3. 교육과정 연간지도 계획
+        152, 153, 156, 161, 164,  # 4. 교육과정 자율화 계획 및 가~라
+        169, 171, 172,  # Ⅳ장 제목, 1. 교과 운영 계획, 교과 배너
+        188, 207, 214, 217, 219,  # 2. 창체 및 라~바, ◐영역별 세부 활동내용◐
+        228, 229, 233,  # 3. 범교과, ▣ 안전교육, ▣ 범교과 개별 계획 제목
+        302, 305, 306,  # 4. 현장체험학습, 5. 교육과정 재구성, 가. 프로젝트
+        311, 313, 326, 330, 343, 346, 364,  # Ⅴ장 평가 제목 및 소제목
+    ]
+    used_pids = [ps[i].attrib.get("paraPrIDRef") for i in kwn_para_indices if ps[i].attrib.get("paraPrIDRef")]
+    kwn_map = add_keep_with_next_para_prs(hdr_root, used_pids)
+    for i in kwn_para_indices:
+        old_pid = ps[i].attrib.get("paraPrIDRef")
+        if old_pid in kwn_map:
+            ps[i].set("paraPrIDRef", kwn_map[old_pid])
+
+    # Chapter III page flow polish:
+    # - Start Chapter III (P092) cleanly at top of a new page (just like Chapter II P074)
+    ps[92].set("pageBreak", "1")
+    # - Keep TBL#11 (평상기, compact 4-row table) intact so it moves together WITH its keepWithNext title P104
+    orig_tbls[11].set("pageBreak", "NONE")
+    pos11 = orig_tbls[11].find("./hp:pos", NS_MAP)
+    if pos11 is not None:
+        pos11.set("treatAsChar", "1")
+    # - Start Ⅲ-2 (1학기 연간 시간 운영 계획, full-page table P110) cleanly at top of next page with vertOffset=0
+    ps[110].set("pageBreak", "1")
+    pos13 = orig_tbls[13].find("./hp:pos", NS_MAP)
+    if pos13 is not None:
+        pos13.set("vertOffset", "0")
+
     # Allow large / dynamic tables to flow seamlessly directly under their heading/banner without blank-page jumps
     for ti in (10, 21, 23, 34, 56, 57):
         set_flowable_table(orig_tbls[ti])
 
-    # 1. Prune dynamic tables to clean header + 1 unmerged prototype row (+ footer/sum row)
+    # 1. Prune dynamic tables to clean header + 1 normalized single-row-height prototype (+ footer/sum row)
     prune_table_rows(orig_tbls[9], [0, 1])
-    prune_table_rows(orig_tbls[10], [0, 1, 2, 3, 8, 9], reset_rowspan_on=[3])
+    # Compact row height (1750) on TBL#10 so 1~6학년 (up to 10 subjects) fits cleanly with zero blank gaps!
+    prune_table_rows(orig_tbls[10], [0, 1, 2, 3, 8, 9], reset_rowspan_on=[3], override_row_height=1750)
     prune_table_rows(orig_tbls[13], [0, 1, 2, 3, 24], reset_rowspan_on=[3])
     prune_table_rows(orig_tbls[14], [0, 1, 2, 3, 28], reset_rowspan_on=[3])
     prune_table_rows(orig_tbls[15], [0, 1, 2, 22], reset_rowspan_on=[2])
@@ -229,6 +299,13 @@ def main():
     prune_table_rows(orig_tbls[34], [0, 1, 16])
     prune_table_rows(orig_tbls[56], [0, 1])
     prune_table_rows(orig_tbls[57], [0, 1], reset_rowspan_on=[1])
+
+    # Also compact TBL#10 footer rows (창체 & 연간수업시간수) to match 1750 height cleanly
+    for ftr in orig_tbls[10].findall("./hp:tr", NS_MAP)[-2:]:
+        for tc in ftr.findall("./hp:tc", NS_MAP):
+            sz = tc.find("./hp:cellSz", NS_MAP)
+            if sz is not None:
+                sz.set("height", "1750")
 
     # 2. Mark landmark paragraphs before pruning duplicate blocks
     landmarks_p = {
@@ -279,6 +356,7 @@ def main():
     }
 
     remove_ranges = [
+        range(108, 110),  # Extra empty spacer paragraphs before P110 (now clean pageBreak='1')
         range(119, 151),
         range(174, 187),
         range(235, 302),
@@ -294,7 +372,7 @@ def main():
     new_tbls = root.findall(".//hp:tbl", NS_MAP)
 
     valid_cnt = validate_all_tables(root)
-    print(f"Validated {valid_cnt} tables in pruned template (top-level paragraphs: {len(new_ps)}).")
+    print(f"Validated {valid_cnt} tables in pruned template (top-level paragraphs: {len(new_ps)}, kwn paraPr clones: {len(kwn_map)}).")
 
     p_idx_map = {k: new_ps.index(el) for k, el in landmarks_p.items()}
     tbl_by_obj = {el: i for i, el in enumerate(new_tbls)}
@@ -306,12 +384,20 @@ def main():
         elif len(ts) > 1:
             t_idx_map[k] = [tbl_by_obj[x] for x in ts]
 
+    # Serialize section0.xml and header.xml preserving exact original xmlns declarations
     sec_xml = ET.tostring(root, encoding="unicode")
-    assert "ns0:" not in sec_xml and "ns1:" not in sec_xml, "Namespace mangling detected!"
+    assert "ns0:" not in sec_xml and "ns1:" not in sec_xml, "Namespace mangling in section0.xml!"
     orig_sec_open = re.search(r"<hs:sec\b[^>]*>", sec_raw).group(0)
     sec_xml = re.sub(r"<hs:sec\b[^>]*>", orig_sec_open, sec_xml, count=1)
     sec_xml = '<?xml version="1.0" encoding="UTF-8" standalone="yes" ?>' + sec_xml
     sec_bytes = sec_xml.encode("utf-8")
+
+    hdr_xml = ET.tostring(hdr_root, encoding="unicode")
+    assert "ns0:" not in hdr_xml and "ns1:" not in hdr_xml, "Namespace mangling in header.xml!"
+    orig_hdr_open = re.search(r"<hh:head\b[^>]*>", hdr_raw).group(0)
+    hdr_xml = re.sub(r"<hh:head\b[^>]*>", orig_hdr_open, hdr_xml, count=1)
+    hdr_xml = '<?xml version="1.0" encoding="UTF-8" standalone="yes" ?>' + hdr_xml
+    hdr_bytes = hdr_xml.encode("utf-8")
 
     buf = io.BytesIO()
     with zipfile.ZipFile(buf, "w", compression=zipfile.ZIP_DEFLATED, compresslevel=9) as zout:
@@ -323,7 +409,12 @@ def main():
         for info, data in orig_entries:
             if info.filename == "mimetype":
                 continue
-            out_data = sec_bytes if info.filename == "Contents/section0.xml" else data
+            if info.filename == "Contents/section0.xml":
+                out_data = sec_bytes
+            elif info.filename == "Contents/header.xml":
+                out_data = hdr_bytes
+            else:
+                out_data = data
             zi = zipfile.ZipInfo(info.filename)
             zi.compress_type = zipfile.ZIP_DEFLATED
             zout.writestr(zi, out_data)
@@ -343,7 +434,6 @@ def main():
         f.write(js_out)
 
     print(f"Wrote {OUT_JS}: ZIP={len(zip_bytes)/1024:.1f} KB, JS={len(js_out)/1024:.1f} KB")
-    print("BF_SPECS:", json.dumps(bf_specs, ensure_ascii=False))
 
 
 if __name__ == "__main__":
