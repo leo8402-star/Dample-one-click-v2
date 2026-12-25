@@ -1,0 +1,620 @@
+/* ---------- 앱 셸 렌더링 · 이벤트 바인딩 · 초기화 ---------- */
+const TAB_RENDERERS=[
+ renderInfoTab, renderScheduleTab, renderPlanTab, renderTimetableTab,
+ renderOperationTab, renderManageTab, renderCheckTab, renderExportTab
+];
+let selectedExportGrades=["1","2","3","4","5","6"];
+
+let toastHtml="";
+function showToast(msg,kind="ok"){
+ toastMsg=msg;toastHtml="";toastKind=kind;
+ const el=$("#toastBox");
+ if(el)el.innerHTML=msg?`<div class="notice ${kind}" style="margin:0 0 12px">${esc(msg)}</div>`:"";
+}
+function showToastHtml(html,kind="ok"){
+ toastMsg="";toastHtml=html;toastKind=kind;
+ const el=$("#toastBox");
+ if(el)el.innerHTML=html?`<div class="notice ${kind}" style="margin:0 0 12px">${html}</div>`:"";
+}
+
+function switchGrade(g){
+ g=String(g);
+ if(!S.grades[g])return;
+ S.ui.grade=g;
+ const list=classesOfGrade(g);
+ if(list.length&&!list.some(c=>c.id===S.ui.classId))S.ui.classId=list[0].id;
+ selChip=null;selCell=null;undoStack=[];neisDiffs=[];
+ const gd=S.grades[g];
+ if(gd.subjects.length)progSubject=gd.subjects[0].name;
+ curProjectId=gd.projects.length?gd.projects[0].id:1;
+ save();render();
+}
+
+function switchClassId(id){
+ const c=S.classes.find(x=>x.id===id);
+ if(!c)return;
+ S.ui.classId=c.id;
+ S.ui.grade=String(c.grade);
+ selChip=null;selCell=null;undoStack=[];neisDiffs=[];
+ save();render();
+}
+
+function render(){
+ const g=curGradeStr(), cls=curClass(), sem=curSem();
+ const gClasses=classesOfGrade(g);
+ const ev=evaluateGrade(g);
+
+ $("#headActions").innerHTML=`
+  <span class="status-chip ${S.sample?"":"mine"}">${S.sample?"● 2026 전교 샘플 체험 중":"● 우리 학교 자료 (자동 저장)"}</span>
+  <button type="button" class="btn sm sub" id="btnBlankStart">새 학교로 시작</button>
+  <button type="button" class="btn sm sub" id="btnRestoreSample">샘플 복원</button>`;
+
+ $("#contextBar").innerHTML=`
+  <div class="ctx-group">
+   <span class="ctx-label">학년</span>
+   <div class="seg-btns">
+    ${GRADES.map(gr=>`<button type="button" data-ctx-grade="${gr}" class="${gr===g?"on":""}">${gr}학년</button>`).join("")}
+   </div>
+   <span class="ctx-label" style="margin-left:6px">학급</span>
+   <select id="ctxClassSel" class="ctx-select">
+    ${gClasses.map(c=>`<option value="${c.id}" ${c.id===cls.id?"selected":""}>${c.grade}-${c.classNo}반${c.teacher?" ("+esc(c.teacher)+")":""}</option>`).join("")}
+   </select>
+   <span class="ctx-label" style="margin-left:6px">학기</span>
+   <div class="seg-btns">
+    <button type="button" data-ctx-sem="1" class="${sem===1?"on":""}">1학기</button>
+    <button type="button" data-ctx-sem="2" class="${sem===2?"on":""}">2학기</button>
+   </div>
+  </div>
+  <div class="ctx-score" data-goto="6" title="7단계 최종 오류점검으로 이동">
+   <span>${esc(S.school.name||"학교 미입력")} · ${g}학년 점검</span>
+   <span class="pill ${ev.statusClass}">${ev.statusText}</span>
+  </div>`;
+
+ $("#steps").innerHTML=TABS.map((t,idx)=>
+  `<button type="button" data-tab="${idx}" class="${idx===tab?"on":""}"><span>${t.label}</span></button>`
+ ).join("");
+
+ $("#main").innerHTML=`<div id="toastBox">${toastHtml?`<div class="notice ${toastKind}" style="margin:0 0 12px">${toastHtml}</div>`:toastMsg?`<div class="notice ${toastKind}" style="margin:0 0 12px">${esc(toastMsg)}</div>`:""}</div>
+  <section class="tab">${TAB_RENDERERS[tab]()}</section>`;
+ $("#modalHost").innerHTML=renderModal();
+
+ bindAll();
+}
+
+function bindAll(){
+ // 헤더 & 컨텍스트 바
+ const bBlank=$("#btnBlankStart");
+ if(bBlank)bBlank.onclick=()=>{
+  if(confirm("샘플 데이터를 지우고 빈 학교(2022 개정 표준 시수 세팅)로 새로 시작할까요?")){
+   S=blankState();toastMsg="새 학교로 초기화했습니다.";toastHtml="";toastKind="info";save();render();
+  }
+ };
+ const bRest=$("#btnRestoreSample");
+ if(bRest)bRest.onclick=()=>{
+  if(confirm("현재 자료를 지우고 2026 전교 샘플(1~6학년 12학급)로 복원할까요?")){
+   S=sampleState();toastMsg="2026 전교 샘플을 복원했습니다.";toastHtml="";toastKind="ok";save();render();
+  }
+ };
+ $$("[data-ctx-grade]").forEach(b=>b.onclick=()=>switchGrade(b.dataset.ctxGrade));
+ $$("[data-switch-grade]").forEach(c=>c.onclick=()=>switchGrade(c.dataset.switchGrade));
+ const ctxCls=$("#ctxClassSel");
+ if(ctxCls)ctxCls.onchange=()=>switchClassId(ctxCls.value);
+ $$("[data-ctx-sem]").forEach(b=>b.onclick=()=>{S.ui.semester=+b.dataset.ctxSem;selChip=null;selCell=null;save();render();});
+
+ // 탭 & 서브탭 이동
+ $$("[data-tab]").forEach(b=>b.onclick=()=>{tab=+b.dataset.tab;toastMsg="";toastHtml="";render();window.scrollTo(0,0);});
+ $$("[data-goto]").forEach(b=>b.onclick=()=>{tab=+b.dataset.goto;toastMsg="";toastHtml="";render();window.scrollTo(0,0);});
+ $$("[data-subtab]").forEach(b=>b.onclick=()=>{
+  const [k,v]=b.dataset.subtab.split(":");
+  subTab[k]=v;render();
+ });
+
+ // 공용 3종 내보내기 버튼 + 학년 선택 일괄 제작
+ $$("[data-exp-hwpx]").forEach(b=>b.onclick=()=>exportDocHwpx(b.dataset.expHwpx));
+ $$("[data-exp-xlsx]").forEach(b=>b.onclick=()=>exportDocXlsx(b.dataset.expXlsx));
+ $$("[data-exp-pdf]").forEach(b=>b.onclick=()=>printDocPdf(b.dataset.expPdf));
+ $$("[data-preview]").forEach(b=>b.onclick=()=>openDocPreview(b.dataset.preview));
+ $$("[data-exp-grade-cb]").forEach(cb=>cb.onchange=()=>{
+  const g=cb.dataset.expGradeCb;
+  if(cb.checked&&!selectedExportGrades.includes(g))selectedExportGrades.push(g);
+  if(!cb.checked)selectedExportGrades=selectedExportGrades.filter(x=>x!==g);
+  selectedExportGrades.sort();render();
+ });
+ const selAllG=$("#selAllGradesBtn"), selCurG=$("#selCurGradeBtn");
+ if(selAllG)selAllG.onclick=()=>{selectedExportGrades=[...GRADES];render();};
+ if(selCurG)selCurG.onclick=()=>{selectedExportGrades=[curGradeStr()];render();};
+ const bHwpx=$("#batchHwpxBtn"), bXlsx=$("#batchXlsxBtn"), bPdf=$("#batchPdfBtn");
+ if(bHwpx)bHwpx.onclick=()=>{if(!selectedExportGrades.length)return alert("최소 1개 학년을 선택하세요.");exportSelectedGradesHwpx(selectedExportGrades);};
+ if(bXlsx)bXlsx.onclick=()=>{if(!selectedExportGrades.length)return alert("최소 1개 학년을 선택하세요.");exportSelectedGradesXlsx(selectedExportGrades);};
+ if(bPdf)bPdf.onclick=()=>{if(!selectedExportGrades.length)return alert("최소 1개 학년을 선택하세요.");printSelectedGradesPdf(selectedExportGrades);};
+ $$("[data-pillar]").forEach(inp=>inp.onchange=()=>{
+  if(!Array.isArray(S.school.pillars))S.school.pillars=["","","",""];
+  S.school.pillars[+inp.dataset.pillar]=inp.value;S.sample=false;save();
+ });
+ const allXlsx1=$("#exportAllXlsxTop"), allXlsx2=$("#exportAllXlsxBtn");
+ if(allXlsx1)allXlsx1.onclick=exportAllXlsxWorkbook;
+ if(allXlsx2)allXlsx2.onclick=exportAllXlsxWorkbook;
+
+ // 모달 닫기 및 태그 편집
+ const cMod=$("#closeModalBtn"), mBg=$("#modalBg");
+ if(cMod)cMod.onclick=()=>{modalState=null;render();};
+ if(mBg)mBg.onclick=e=>{if(e.target===mBg){modalState=null;render();}};
+ if(modalState&&modalState.type==="tags"){
+  const cs=curClassSem(), p=(cs.progress||[]).find(x=>x.id===modalState.progId);
+  const sDom=$("#modalSafetyDom"), sSub=$("#modalSafetySub");
+  if(sDom&&p)sDom.onchange=()=>{p.safetyId=sDom.value;const d=SAFETY_7_DOMAINS.find(x=>x.id===sDom.value);p.safetySub=d?d.subcats[0]:"";S.sample=false;save();render();};
+  if(sSub&&p)sSub.onchange=()=>{p.safetySub=sSub.value;S.sample=false;save();};
+  $$("[data-modal-topic]").forEach(cb=>cb.onchange=()=>{
+   if(!p)return;
+   if(!Array.isArray(p.tags))p.tags=[];
+   const nm=cb.dataset.modalTopic;
+   if(cb.checked&&!p.tags.includes(nm))p.tags.push(nm);
+   if(!cb.checked)p.tags=p.tags.filter(x=>x!==nm);
+   S.sample=false;save();
+  });
+ }
+
+ // 탭 1: 기본정보 · 학급 구성 · 자료 투입
+ $$("[data-school]").forEach(inp=>inp.onchange=()=>{
+  const k=inp.dataset.school;
+  S.school[k]=inp.type==="number"?+inp.value:inp.value;
+  S.manual[k]=true;S.sample=false;save();render();
+ });
+ const applyCnt=$("#applyClassCounts");
+ if(applyCnt)applyCnt.onclick=()=>{
+  GRADES.forEach(g=>{
+   const inp=document.querySelector(`[data-grade-count="${g}"]`);
+   const target=Math.max(1,Math.min(15,+(inp&&inp.value)||1));
+   const existing=classesOfGrade(g);
+   if(existing.length<target){
+    const gd=S.grades[g];
+    for(let n=existing.length+1;n<=target;n++){
+     S.classes.push({
+      id:`c-${g}-${n}-${Date.now()%10000}`,grade:g,classNo:n,teacher:"",researchSubject:"",classFeature:"",schoolDuty:"",gradeDuty:"",clubName:"",
+      sem:{
+       1:{timetable:makeEmptyTimetable(),fixed:{},assignments:{},progress:generateProgressForSem(gd.subjects,1,g,false),progressVariants:{},neisText:"",neisApproved:{}},
+       2:{timetable:makeEmptyTimetable(),fixed:{},assignments:{},progress:generateProgressForSem(gd.subjects,2,g,false),progressVariants:{},neisText:"",neisApproved:{}}
+      }
+     });
+    }
+   }else if(existing.length>target){
+    const removeIds=new Set(existing.slice(target).map(c=>c.id));
+    S.classes=S.classes.filter(c=>!removeIds.has(c.id));
+   }
+  });
+  S.sample=false;save();showToast(`✔ 전교 학급 구성을 총 ${S.classes.length}학급으로 반영했습니다.`,"ok");render();
+ };
+ const expJ=$("#exportJsonBtn");
+ if(expJ)expJ.onclick=()=>{
+  const copy=clone(S);
+  triggerBlobDownload(`${S.school.name||"학교"}_${S.school.year}_교육과정백업_${todayCompact()}.json`,
+   new Blob([JSON.stringify(copy,null,1)],{type:"application/json"}));
+  showToast("✔ 전체 JSON 백업 파일을 저장했습니다.","ok");
+ };
+ const mergeBtn=$("#mergeJsonBtn"), mergeInp=$("#mergeJsonInput");
+ if(mergeBtn&&mergeInp){
+  mergeBtn.onclick=()=>mergeInp.click();
+  mergeInp.onchange=async e=>{await handleIntakeFiles(e.target.files);e.target.value="";};
+ }
+ const drop=$("#drop"), pickF=$("#pickFileBtn"), fInp=$("#fileInput");
+ if(drop){
+  pickF.onclick=()=>fInp.click();
+  fInp.onchange=e=>{handleIntakeFiles(e.target.files);e.target.value="";};
+  drop.ondragover=e=>{e.preventDefault();drop.classList.add("over");};
+  drop.ondragleave=()=>drop.classList.remove("over");
+  drop.ondrop=e=>{e.preventDefault();drop.classList.remove("over");handleIntakeFiles(e.dataTransfer.files);};
+  $("#parsePasteBtn").onclick=()=>{intakeText=$("#pasteText").value;parseIntakeText(intakeText,"텍스트 붙여넣기");};
+  $("#sampleIntakeBtn").onclick=()=>{
+   intakeText="2026학년도 4학년\n2026-04-22 과학의 날 체험행사\n2026-09-18 가을 운동회 전일행사\n인성교육 10시간, 환경·지속가능발전교육 8시간";
+   parseIntakeText(intakeText,"예시 텍스트");
+  };
+ }
+ const saveG=$("#saveGeminiBtn"), delG=$("#delGeminiBtn");
+ if(saveG)saveG.onclick=()=>{
+  const k=$("#geminiKey").value.trim(), m=$("#geminiModel").value.trim();
+  if(k)localStorage.setItem(GEMINI_KEY_STORE,k);
+  localStorage.setItem(GEMINI_MODEL_STORE,m||"gemini-flash-latest");
+  geminiMsg="Gemini 설정을 이 브라우저에 저장했습니다.";render();
+ };
+ if(delG)delG.onclick=()=>{localStorage.removeItem(GEMINI_KEY_STORE);geminiMsg="Gemini 키를 삭제했습니다.";render();};
+
+ // 탭 2: 시수 · 학교자율시간 · 학사일정
+ const resetP=$("#resetGradePreset");
+ if(resetP)resetP.onclick=()=>{
+  const g=curGradeStr();
+  if(!confirm(`${g}학년 시수 편제를 2022 개정 교육과정 표준으로 초기화할까요?`))return;
+  const fresh=createGradeObj(g,false,S.school.events,S.school.dayAdjustments,semRange(1),semRange(2));
+  S.grades[g].subjects=fresh.subjects;
+  S.grades[g].periods=fresh.periods;
+  syncGradeProgress(g);save();showToast(`✔ ${g}학년을 2022 개정 표준 편제로 초기화했습니다.`,"ok");render();
+ };
+ $$("[data-gperiod]").forEach(inp=>inp.onchange=()=>{
+  curGradeObj().periods[+inp.dataset.gperiod]=Math.max(1,Math.min(7,+inp.value||5));
+  S.sample=false;save();render();
+ });
+ $$("[data-subj]").forEach(inp=>inp.onchange=()=>{
+  const gd=curGradeObj(), s=gd.subjects[+inp.dataset.subj];
+  s[inp.dataset.k]=Math.max(0,Math.round(+inp.value||0));
+  if(inp.dataset.k==="plan1"||inp.dataset.k==="plan2")syncGradeProgress(gd.grade);
+  S.sample=false;save();render();
+ });
+ const autoTog=$("#autoToggle");
+ if(autoTog)autoTog.onchange=()=>{
+  const gd=curGradeObj();gd.autonomy.enabled=autoTog.checked;
+  if(autoTog.checked&&!gd.subjects.some(s=>s.name==="학교자율시간")){
+   const hrs=gd.autonomy.hours||GRADE_PRESETS_2022[gd.grade].autonomyMin||29;
+   gd.subjects.push({name:"학교자율시간",group:"자율시간",base:0,delta:hrs,plan1:gd.autonomy.semester===1?hrs:0,plan2:gd.autonomy.semester===2?hrs:0,weekly:2,publisher:"해당 없음",competency:"학교자율 역량"});
+  }else if(!autoTog.checked){
+   gd.subjects=gd.subjects.filter(s=>s.name!=="학교자율시간");
+  }
+  syncGradeProgress(gd.grade);S.sample=false;save();render();
+ };
+ $$("[data-auto-f]").forEach(el=>el.onchange=()=>{
+  const gd=curGradeObj(), f=el.dataset.autoF;
+  gd.autonomy[f]=(f==="hours"||f==="semester")?+el.value:el.value;
+  S.sample=false;save();render();
+ });
+ const autoAlloc=$("#autoAllocateHours");
+ if(autoAlloc)autoAlloc.onclick=()=>{
+  const gd=curGradeObj();
+  gd.autonomy.enabled=true;
+  const need=Math.max(1,+gd.autonomy.hours||GRADE_PRESETS_2022[gd.grade].autonomyMin||29);
+  // 체육·음악·미술·창체 제외 주요 교과에서 20% 범위 내 균등 감축
+  const donors=gd.subjects.filter(s=>["국어","사회","수학","과학","실과"].includes(s.name)&&s.base>0);
+  // 먼저 기준시수로 리셋 후 감축
+  donors.forEach(s=>{s.plan1=Math.round(s.base/2);s.plan2=s.base-s.plan1;});
+  let left=need;
+  let guard=0;
+  while(left>0&&guard++<200){
+   let progressed=false;
+   for(const s of donors){
+    if(left<=0)break;
+    const ann=s.plan1+s.plan2;
+    const minAllow=Math.ceil(s.base*0.81);
+    if(ann>minAllow){
+     if(gd.autonomy.semester===1&&s.plan1>0)s.plan1--;
+     else if(s.plan2>0)s.plan2--;
+     else s.plan1--;
+     left--;progressed=true;
+    }
+   }
+   if(!progressed)break;
+  }
+  let autoS=gd.subjects.find(s=>s.name==="학교자율시간");
+  if(!autoS){autoS={name:"학교자율시간",group:"자율시간",base:0,delta:need,plan1:0,plan2:0,weekly:2,publisher:"해당 없음",competency:"학교자율 역량"};gd.subjects.push(autoS);}
+  autoS.plan1=gd.autonomy.semester===1?need:0;
+  autoS.plan2=gd.autonomy.semester===2?need:0;
+  syncGradeProgress(gd.grade);S.sample=false;save();
+  showToast(`✔ 교과별 ±20% 이내 감축으로 학교자율시간 ${need}시간을 자동 확보했습니다.`,"ok");render();
+ };
+ const addEv=$("#addEventBtn");
+ if(addEv)addEv.onclick=()=>{
+  const date=$("#evDate").value, name=$("#evName").value.trim(), type=$("#evType").value;
+  if(!date||!name)return alert("날짜와 행사명을 입력하세요.");
+  S.school.events.push({date,name,type});S.sample=false;save();render();
+ };
+ $$("[data-del-event]").forEach(b=>b.onclick=()=>{S.school.events.splice(+b.dataset.delEvent,1);save();render();});
+ const addAdj=$("#addAdjBtn");
+ if(addAdj)addAdj.onclick=()=>{
+  const date=$("#adjDate").value, periods=+$("#adjPeriods").value, reason=$("#adjReason").value.trim();
+  if(!date||!periods)return alert("날짜와 교시 수를 입력하세요.");
+  const idx=S.school.dayAdjustments.findIndex(a=>a.date===date);
+  const rec={date,periods,reason,extraSubjects:["국어","수학"]};
+  if(idx>=0)S.school.dayAdjustments[idx]=rec;else S.school.dayAdjustments.push(rec);
+  S.sample=false;save();render();
+ };
+ $$("[data-del-adj]").forEach(b=>b.onclick=()=>{S.school.dayAdjustments.splice(+b.dataset.delAdj,1);save();render();});
+
+ // 탭 3: 시간표 · 전담 · 특별실
+ const autoGen=$("#autoGenTT");
+ if(autoGen)autoGen.onclick=()=>{
+  const cs=curClassSem();
+  undoStack.push(JSON.stringify({timetable:cs.timetable,assignments:cs.assignments}));
+  const res=autoGenerateClassTimetable(curClass(),curSem());
+  S.sample=false;save();
+  showToast(res.unplaced.length?`⚠ ${res.unplaced.length}시간 미배치 (교시 수 확인)`:`✔ 전담·특별실 충돌을 피해 ${classLabel(curClass())} 시간표를 자동 생성했습니다. (전교 충돌 ${res.conflicts.length}건)`,res.conflicts.length?"warn":"ok");
+  render();
+ };
+ const autoAsg=$("#autoAssignSpec");
+ if(autoAsg)autoAsg.onclick=()=>{
+  const cls=curClass(), gd=curGradeObj(), sem=curSem(), cs=curClassSem(cls,sem);
+  let done=0, skip=0;
+  for(let d=0;d<5;d++)for(let p=0;p<gd.periods[d];p++){
+   const subj=cs.timetable[p]&&cs.timetable[p][d];if(!subj)continue;
+   const t=S.teachers.find(x=>x.subject===subj);
+   const r=S.rooms.find(x=>x.name===ROOM_FOR_SUBJECT[subj]);
+   if(!t&&!r)continue;
+   const reasons=assignmentConflictReasons(d,p,t?t.id:"",r?r.id:"",cls.id,sem);
+   if(reasons.length){skip++;continue;}
+   cs.assignments[d+"-"+p]={teacherId:t?t.id:"",roomId:r?r.id:""};done++;
+  }
+  save();showToast(`✔ 전담·특별실 ${done}칸 자동 지정 완료`+(skip?` (충돌 건너뜀 ${skip}칸)`:""),skip?"warn":"ok");render();
+ };
+ const autoAllSch=$("#autoAssignAllSchool");
+ if(autoAllSch)autoAllSch.onclick=()=>{
+  const sem=curSem();
+  S.classes.forEach(c=>{
+   if(+c.grade>=3)autoGenerateClassTimetable(c,sem);
+  });
+  const conf=allSchoolConflicts(sem);
+  save();showToast(`✔ 전교 3~6학년 시간표 및 전담·특별실 일괄 재배정 완료 (충돌 ${conf.length}건)`,conf.length?"warn":"ok");render();
+ };
+ const undoBtn=$("#undoTT");
+ if(undoBtn)undoBtn.onclick=()=>{
+  if(!undoStack.length)return;
+  const prev=JSON.parse(undoStack.pop()), cs=curClassSem();
+  cs.timetable=prev.timetable;cs.assignments=prev.assignments||{};save();render();
+ };
+ const clearBtn=$("#clearTT");
+ if(clearBtn)clearBtn.onclick=()=>{
+  if(!confirm("현재 학급의 기초시간표를 비울까요?"))return;
+  const cs=curClassSem();
+  undoStack.push(JSON.stringify({timetable:cs.timetable,assignments:cs.assignments}));
+  cs.timetable=makeEmptyTimetable();cs.assignments={};save();render();
+ };
+ const mSubj=$("#modeSubjBtn"), mAsg=$("#modeAsgBtn");
+ if(mSubj)mSubj.onclick=()=>{assignMode=false;render();};
+ if(mAsg)mAsg.onclick=()=>{assignMode=true;selChip=null;selCell=null;render();};
+ const selT=$("#selAsgTeacher"), selR=$("#selAsgRoom");
+ if(selT)selT.onchange=()=>{assignTeacherId=selT.value;};
+ if(selR)selR.onchange=()=>{assignRoomId=selR.value;};
+
+ const addT=$("#addTeacherBtn");
+ if(addT)addT.onclick=()=>{
+  const name=$("#newTName").value.trim();if(!name)return alert("전담교사 성명을 입력하세요.");
+  S.teachers.push({id:"t"+Date.now(),name,subject:$("#newTSubj").value,grades:["3","4","5","6"],maxWeekly:+$("#newTMax").value||21});
+  save();render();
+ };
+ $$("[data-del-teacher]").forEach(b=>b.onclick=()=>{
+  const id=b.dataset.delTeacher;
+  S.classes.forEach(c=>[1,2].forEach(sm=>Object.values(curClassSem(c,sm).assignments||{}).forEach(a=>{if(a&&a.teacherId===id)a.teacherId="";})));
+  S.teachers=S.teachers.filter(t=>t.id!==id);save();render();
+ });
+ const addR=$("#addRoomBtn");
+ if(addR)addR.onclick=()=>{
+  const name=$("#newRName").value.trim();if(!name)return alert("특별실 이름을 입력하세요.");
+  S.rooms.push({id:"r"+Date.now(),name,capacity:Math.max(1,+$("#newRCap").value||1)});save();render();
+ };
+ $$("[data-del-room]").forEach(b=>b.onclick=()=>{
+  const id=b.dataset.delRoom;
+  S.classes.forEach(c=>[1,2].forEach(sm=>Object.values(curClassSem(c,sm).assignments||{}).forEach(a=>{if(a&&a.roomId===id)a.roomId="";})));
+  S.rooms=S.rooms.filter(r=>r.id!==id);save();render();
+ });
+ const selWk=$("#selWeekStart");
+ if(selWk)selWk.onchange=()=>{subTab.weekStart=selWk.value;render();};
+
+ // 시간표 드래그&드롭 / 클릭 배치
+ let dragInfo=null;
+ $$("[data-chip]").forEach(ch=>{
+  ch.ondragstart=()=>{dragInfo={type:"chip",subj:ch.dataset.chip};};
+  ch.onclick=()=>{selChip=selChip===ch.dataset.chip?null:ch.dataset.chip;selCell=null;assignMode=false;render();};
+ });
+ $$("[data-cell]").forEach(cell=>{
+  const [d,p]=cell.dataset.cell.split("-").map(Number);
+  cell.ondragstart=()=>{dragInfo={type:"cell",d,p};};
+  cell.ondragover=e=>e.preventDefault();
+  cell.ondrop=e=>{
+   e.preventDefault();if(!dragInfo)return;
+   const cs=curClassSem();
+   undoStack.push(JSON.stringify({timetable:cs.timetable,assignments:cs.assignments}));
+   if(dragInfo.type==="chip"){cs.timetable[p][d]=dragInfo.subj;}
+   else if(dragInfo.type==="cell"){
+    const tmp=cs.timetable[p][d];cs.timetable[p][d]=cs.timetable[dragInfo.p][dragInfo.d];cs.timetable[dragInfo.p][dragInfo.d]=tmp;
+   }
+   dragInfo=null;S.sample=false;save();render();
+  };
+  cell.onclick=()=>{
+   const cls=curClass(), sem=curSem(), cs=curClassSem(cls,sem), key=d+"-"+p;
+   if(assignMode){
+    if(!cs.timetable[p][d])return showToast("⚠ 먼저 과목을 넣은 뒤 전담·특별실을 지정하세요.","warn");
+    if(!assignTeacherId&&!assignRoomId){delete cs.assignments[key];save();showToast("✔ 해당 칸의 전담·특별실 지정을 해제했습니다.","info");render();return;}
+    const reasons=assignmentConflictReasons(d,p,assignTeacherId,assignRoomId,cls.id,sem);
+    if(reasons.length)return showToast("⚠ "+reasons.join(" "),"err");
+    cs.assignments[key]={teacherId:assignTeacherId,roomId:assignRoomId};save();showToast("✔ 전담·특별실을 지정했습니다.","ok");render();return;
+   }
+   if(selChip){
+    undoStack.push(JSON.stringify({timetable:cs.timetable,assignments:cs.assignments}));
+    cs.timetable[p][d]=selChip;selChip=null;S.sample=false;save();render();return;
+   }
+   if(selCell){
+    const[sd,sp]=selCell;
+    if(sd===d&&sp===p){selCell=null;render();return;}
+    undoStack.push(JSON.stringify({timetable:cs.timetable,assignments:cs.assignments}));
+    const tmp=cs.timetable[p][d];cs.timetable[p][d]=cs.timetable[sp][sd];cs.timetable[sp][sd]=tmp;
+    selCell=null;S.sample=false;save();render();return;
+   }
+   if(cs.timetable[p][d]){selCell=[d,p];render();}
+  };
+ });
+ const trash=$("#trash");
+ if(trash){
+  trash.ondragover=e=>e.preventDefault();
+  trash.ondrop=e=>{
+   e.preventDefault();
+   if(dragInfo&&dragInfo.type==="cell"){
+    const cs=curClassSem();
+    undoStack.push(JSON.stringify({timetable:cs.timetable,assignments:cs.assignments}));
+    cs.timetable[dragInfo.p][dragInfo.d]="";delete cs.assignments[dragInfo.d+"-"+dragInfo.p];
+    dragInfo=null;save();render();
+   }
+  };
+ }
+
+ // 탭 4: 창체 3영역
+ $$("[data-cr-dom]").forEach(inp=>inp.onchange=()=>{
+  const [idx,k]=inp.dataset.crDom.split(":");
+  const d=curGradeObj().creative.domains[+idx];
+  d[k]=k==="detail"?inp.value:Math.max(0,+inp.value||0);
+  S.sample=false;save();render();
+ });
+ $$("[data-cr-sample]").forEach(b=>b.onclick=()=>{
+  const [dom,title]=b.dataset.crSample.split("|");
+  curGradeObj().creative.activities.push({sem:curSem(),month:curSem()===1?"4월":"10월",domain:dom,subarea:"",title,hours:2,note:"예시추가"});
+  S.sample=false;save();render();
+ });
+ const addCr=$("#addCrActBtn");
+ if(addCr)addCr.onclick=()=>{
+  const title=$("#crTitle").value.trim();if(!title)return alert("활동명을 입력하세요.");
+  curGradeObj().creative.activities.push({
+   sem:+$("#crSem").value,month:$("#crMonth").value.trim()||"3월",domain:$("#crDom").value,
+   subarea:"",title,hours:Math.max(1,+$("#crHours").value||1),note:$("#crNote").value.trim()
+  });
+  S.sample=false;save();render();
+ };
+ $$("[data-del-cract]").forEach(b=>b.onclick=()=>{curGradeObj().creative.activities.splice(+b.dataset.delCract,1);save();render();});
+
+ // 탭 5: 안전 51차시 & 범교과
+ const autoSaf=$("#autoAssignSafety");
+ if(autoSaf)autoSaf.onclick=()=>{
+  const cls=curClass(), gd=curGradeObj();
+  autoPopulateSafetyAndTopics(curClassSem(cls,1).progress,gd.safety.targets,gd.topics,1);
+  autoPopulateSafetyAndTopics(curClassSem(cls,2).progress,gd.safety.targets,gd.topics,2);
+  S.sample=false;save();showToast("✔ 1·2학기 진도에 안전교육 7대 표준안 부족 차시를 자동 배정했습니다.","ok");render();
+ };
+ const addDr=$("#addDrillBtn");
+ if(addDr)addDr.onclick=()=>{
+  const v=$("#newDrill").value.trim();if(!v)return;
+  curGradeObj().safety.drills.push(v);S.sample=false;save();render();
+ };
+ $$("[data-del-drill]").forEach(b=>b.onclick=()=>{curGradeObj().safety.drills.splice(+b.dataset.delDrill,1);save();render();});
+ $$("[data-unassign-safety]").forEach(b=>b.onclick=()=>{
+  const[sm,id]=b.dataset.unassignSafety.split(":").map(Number);
+  const p=(curClassSem(curClass(),sm).progress||[]).find(x=>x.id===id);
+  if(p){p.safetyId="";p.safetySub="";save();render();}
+ });
+ const autoTop=$("#autoAssignTopicsBtn");
+ if(autoTop)autoTop.onclick=()=>{
+  const cls=curClass(), gd=curGradeObj();
+  autoPopulateSafetyAndTopics(curClassSem(cls,1).progress,{},gd.topics,1);
+  autoPopulateSafetyAndTopics(curClassSem(cls,2).progress,{},gd.topics,2);
+  S.sample=false;save();showToast("✔ 범교과·의무교육 부족 차시를 자동 배정했습니다.","ok");render();
+ };
+ const loadPre=$("#loadAllPresetsBtn");
+ if(loadPre)loadPre.onclick=()=>{
+  const gd=curGradeObj();
+  CROSS_CURRICULAR_PRESETS.forEach(pr=>{
+   if(!gd.topics.some(t=>t.name===pr.name))gd.topics.push(clone(pr));
+  });
+  save();showToast("✔ 10대 범교과 및 법정의무교육 15종 표준 프리셋을 탑재했습니다.","ok");render();
+ };
+ $$("[data-topic-req]").forEach(inp=>inp.onchange=()=>{curGradeObj().topics[+inp.dataset.topicReq].req=Math.max(0,+inp.value||0);save();render();});
+ $$("[data-topic-kw]").forEach(inp=>inp.onchange=()=>{curGradeObj().topics[+inp.dataset.topicKw].kw=inp.value;save();});
+ $$("[data-del-topic]").forEach(b=>b.onclick=()=>{curGradeObj().topics.splice(+b.dataset.delTopic,1);save();render();});
+ const addTop=$("#addTopicBtn");
+ if(addTop)addTop.onclick=()=>{
+  const name=$("#newTopicName").value.trim();if(!name)return alert("주제명을 입력하세요.");
+  curGradeObj().topics.push({name,cat:$("#newTopicCat").value,req:+$("#newTopicReq").value||2,kw:$("#newTopicKw").value.trim()||name.replace("교육","")});
+  save();render();
+ };
+ $$("[data-unassign-topic]").forEach(b=>b.onclick=()=>{
+  const parts=b.dataset.unassignTopic.split(":");
+  const sm=+parts[0], id=+parts[1], tName=parts.slice(2).join(":");
+  const p=(curClassSem(curClass(),sm).progress||[]).find(x=>x.id===id);
+  if(p){p.tags=(p.tags||[]).filter(x=>x!==tName);save();render();}
+ });
+
+ // 탭 6: 진도표 · 출판사 · 프로젝트
+ $$("[data-pub-idx]").forEach(sel=>sel.onchange=()=>{curGradeObj().subjects[+sel.dataset.pubIdx].publisher=sel.value;save();render();});
+ const ps=$("#progSubjSel");if(ps)ps.onchange=()=>{progSubject=ps.value;render();};
+ $$("[data-prog-unit]").forEach(inp=>inp.onchange=()=>{const p=curClassSem().progress.find(x=>x.id===+inp.dataset.progUnit);if(p){p.unit=inp.value;save();}});
+ $$("[data-prog-title]").forEach(inp=>inp.onchange=()=>{const p=curClassSem().progress.find(x=>x.id===+inp.dataset.progTitle);if(p){p.title=inp.value;save();}});
+ $$("[data-edit-tags]").forEach(b=>b.onclick=()=>{modalState={type:"tags",progId:+b.dataset.editTags};render();});
+
+ const addPrj=$("#addProjBtn");
+ if(addPrj)addPrj.onclick=()=>{
+  const title=$("#newProjTitle").value.trim();if(!title)return alert("프로젝트 주제를 입력하세요.");
+  const gd=curGradeObj(), id=Math.max(0,...gd.projects.map(p=>p.id))+1;
+  gd.projects.push({id,title,target:+$("#newProjTarget").value||30,term:curSem()+"학기",competency:$("#newProjComp").value.trim(),ids:[]});
+  curProjectId=id;save();render();
+ };
+ const selPrj=$("#selProjId");if(selPrj)selPrj.onchange=()=>{curProjectId=+selPrj.value;render();};
+ const delPrj=$("#delProjBtn");
+ if(delPrj)delPrj.onclick=()=>{
+  const gd=curGradeObj();gd.projects=gd.projects.filter(p=>p.id!==curProjectId);
+  curProjectId=gd.projects[0]?gd.projects[0].id:0;save();render();
+ };
+ const autoPrj=$("#projAutoPickBtn");
+ if(autoPrj)autoPrj.onclick=()=>{
+  const kw=$("#projKwInp").value.trim();if(!kw)return alert("추천 낱말을 입력하세요.");
+  const gd=curGradeObj(), proj=gd.projects.find(p=>p.id===curProjectId);if(!proj)return;
+  const kws=kw.split(",").map(x=>x.trim()).filter(Boolean);
+  const pool=[...(curClassSem(curClass(),1).progress||[]),...(curClassSem(curClass(),2).progress||[])].filter(p=>!p.excess);
+  let added=0;
+  for(const p of pool){
+   if(proj.ids.length>=proj.target)break;
+   if(!proj.ids.includes(p.id)&&kws.some(k=>(p.title||"").includes(k))){proj.ids.push(p.id);added++;}
+  }
+  save();showToast(`✔ "${kw}" 관련 차시 ${added}개를 프로젝트에 묶었습니다.`,"ok");render();
+ };
+ $$("[data-proj-rem]").forEach(b=>b.onclick=()=>{
+  const proj=curGradeObj().projects.find(p=>p.id===curProjectId);
+  if(proj){proj.ids=proj.ids.filter(id=>id!==+b.dataset.projRem);save();render();}
+ });
+
+ // 탭 7: 5장 학년교육과정 편집
+ $$("[data-ana]").forEach(inp=>inp.onchange=()=>{
+  const[i,k]=inp.dataset.ana.split(":");curGradeObj().curriculumDoc.analysis[+i][k]=inp.value;save();
+ });
+ $$("[data-del-ana]").forEach(b=>b.onclick=()=>{curGradeObj().curriculumDoc.analysis.splice(+b.dataset.delAna,1);save();render();});
+ const addAna=$("#addAnaBtn");
+ if(addAna)addAna.onclick=()=>{
+  const cat=$("#newAnaCat").value.trim()||"실태", st=$("#newAnaSt").value.trim();if(!st)return;
+  curGradeObj().curriculumDoc.analysis.push({cat,status:st,implication:""});save();render();
+ };
+ $$("[data-goal]").forEach(inp=>inp.onchange=()=>{curGradeObj().curriculumDoc.goals[+inp.dataset.goal]=inp.value;save();});
+ const sfInp=$("#specialFeatureInp");if(sfInp)sfInp.onchange=()=>{curGradeObj().curriculumDoc.specialFeature=sfInp.value;save();};
+ $$("[data-prio]").forEach(inp=>inp.onchange=()=>{
+  const[i,k]=inp.dataset.prio.split(":");curGradeObj().curriculumDoc.priorities[+i][k]=inp.value;save();
+ });
+ $$("[data-cls-f]").forEach(inp=>inp.onchange=()=>{
+  const[cid,k]=inp.dataset.clsF.split(":");const c=S.classes.find(x=>x.id===cid);if(c){c[k]=inp.value;save();}
+ });
+ const addFt=$("#addFtBtn");
+ if(addFt)addFt.onclick=()=>{
+  const place=$("#ftPlace").value.trim();if(!place)return alert("장소를 입력하세요.");
+  curGradeObj().curriculumDoc.fieldTrips.push({date:$("#ftDate").value,place,theme:$("#ftTheme").value.trim(),hours:$("#ftHours").value.trim()||"6시간",transport:"전세버스",buses:"2대"});
+  save();render();
+ };
+ $$("[data-del-ft]").forEach(b=>b.onclick=()=>{curGradeObj().curriculumDoc.fieldTrips.splice(+b.dataset.delFt,1);save();render();});
+ const addEvP=$("#addEvalPlanBtn");
+ if(addEvP)addEvP.onclick=()=>{
+  const standard=$("#evStd").value.trim();if(!standard)return alert("평가요소/성취기준을 입력하세요.");
+  curGradeObj().curriculumDoc.evaluations.push({subject:$("#evSubj").value,sem:$("#evSem").value,domain:"핵심영역",standard,method:$("#evMethod").value.trim()||"수행평가",timing:"학기중"});
+  save();render();
+ };
+ $$("[data-del-evplan]").forEach(b=>b.onclick=()=>{curGradeObj().curriculumDoc.evaluations.splice(+b.dataset.delEvplan,1);save();render();});
+
+ // 탭 8: 학교 틀 채우기 · 제출물 · 나이스 대조
+ const fillBtn=$("#fillHwpxBtn"), fillInp=$("#fillHwpxInput");
+ if(fillBtn&&fillInp){
+  fillBtn.onclick=()=>fillInp.click();
+  fillInp.onchange=async e=>{
+   const f=e.target.files[0];if(!f)return;
+   try{await fillSchoolHwpxTemplate(f);}catch(err){showToast("⚠ "+err.message,"err");}
+   e.target.value="";
+  };
+ }
+ $$("[data-sub-due]").forEach(inp=>inp.onchange=()=>{S.submissions[+inp.dataset.subDue].due=inp.value;save();});
+ $$("[data-sub-st]").forEach(sel=>sel.onchange=()=>{S.submissions[+sel.dataset.subSt].status=sel.value;save();});
+ const cmpN=$("#compareNeisBtn");
+ if(cmpN)cmpN.onclick=()=>{
+  const cs=curClassSem(), gd=curGradeObj(), txt=$("#neisText").value;
+  cs.neisText=txt;
+  const names=new Set(gd.subjects.map(s=>s.name));
+  const grid=txt.trim().split(/\n/).map(line=>line.split(/[\t,]+|\s+/).map(x=>x.trim()).filter(x=>names.has(x)||x==="-"||x==="빈칸"));
+  neisDiffs=[];
+  grid.forEach((row,p)=>row.slice(0,5).forEach((v,d)=>{
+   const mine=cs.timetable[p]?cs.timetable[p][d]||"":"";
+   const theirs=(v==="-"||v==="빈칸")?"":v;
+   if(mine!==theirs)neisDiffs.push({day:d,period:p,mine,theirs});
+  }));
+  save();render();
+ };
+ $$("[data-neis-ok]").forEach(cb=>cb.onchange=()=>{const cs=curClassSem();if(!cs.neisApproved)cs.neisApproved={};cs.neisApproved[cb.dataset.neisOk]=cb.checked;save();});
+}
+
+/* ---------- 부트스트랩 ---------- */
+(async function init(){
+ await hydrateState();
+ render();
+})();

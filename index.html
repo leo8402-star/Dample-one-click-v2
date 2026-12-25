@@ -669,15 +669,14 @@ const NATIONAL_SUBJECTS=["국어","도덕","바른 생활","슬기로운 생활"
 const ROOM_FOR_SUBJECT={"과학":"과학실","음악":"음악실","체육":"체육관","미술":"미술실","실과":"실과실","영어":"영어실"};
 
 const TABS=[
- {id:"overview",label:"전교 현황·오류점검"},
- {id:"info",label:"기본정보·자료투입"},
- {id:"plan",label:"시수·학사·자율시간"},
- {id:"timetable",label:"시간표·전담·특별실"},
- {id:"creative",label:"창체(3영역)"},
- {id:"safety",label:"안전(51)·범교과"},
- {id:"progress",label:"진도표·프로젝트"},
- {id:"curriculum",label:"학년교육과정(Ⅰ~Ⅴ)"},
- {id:"export",label:"내보내기·나이스"}
+ {id:"info",label:"1. 학교정보·통합투입"},
+ {id:"schedule",label:"2. 학사·행사·체험"},
+ {id:"plan",label:"3. 시수·자율시간"},
+ {id:"timetable",label:"4. 시간표·전담·특별실"},
+ {id:"operation",label:"5. 진도·창체·안전·범교과"},
+ {id:"manage",label:"6. 학년경영·평가계획"},
+ {id:"check",label:"7. 최종 오류점검"},
+ {id:"export",label:"8. 문서제작·나이스"}
 ];
 
 
@@ -1634,11 +1633,11 @@ function evaluateGrade(grade){
    state:creativeOk?"ok":"err",
    msg:creativeOk?`자율·동아리·진로 합계 ${crDomSum}시간 (창체 시수 일치)`
     :`영역 합계(${crDomSum}) ≠ 창체 배당(${crPlan})`},
-  {id:"safety",tab:5,name:"학교안전교육 7대 표준안 (51차시)",
+  {id:"safety",tab:4,name:"학교안전교육 7대 표준안 (51차시)",
    state:safety.totalOk?"ok":safety.totalActual>=51?"warn":"err",
    msg:`총 ${safety.totalActual}/51차시 · 재난훈련 ${safety.drills.length}/2종`+
     (safety.rows.some(r=>r.actual<r.minAllowed)?` · 부족 영역 있음`:"")},
-  {id:"topics",tab:5,name:"범교과 학습주제·의무교육 이수",
+  {id:"topics",tab:4,name:"범교과 학습주제·의무교육 이수",
    state:topicsOk?"ok":topicLack.length<=2?"warn":"err",
    msg:topicsOk?`${topics.length}개 주제 모두 충족`
     :`부족 ${topicLack.length}건: ${topicLack.slice(0,3).map(t=>`${t.name}(-${t.lack})`).join(", ")}`},
@@ -1646,7 +1645,7 @@ function evaluateGrade(grade){
    state:ttOk?"ok":"err",
    msg:ttOk?`${gClasses.length}학급 배치 완료 · 충돌 0건`
     :[emptyCells?`빈 칸 ${emptyCells}개`:"",gradeConf.length?`충돌 ${gradeConf.length}건`:""].filter(Boolean).join(" · ")},
-  {id:"doc",tab:7,name:"진도표·출판사·학년교육과정(Ⅰ~Ⅴ)",
+  {id:"doc",tab:5,name:"진도표·출판사·학년경영·평가계획",
    state:docOk?"ok":blankProg===0?"warn":"err",
    msg:docOk?`출판사·진도·목표·평가계획 완비`
     :[blankProg?`빈 진도 ${blankProg}차시`:"",missingPub?`출판사 미선택 ${missingPub}과목`:"",
@@ -1712,9 +1711,9 @@ function buildRoomMatrix(roomId,sem){
 
 
 /* ===== src/js/parsers.js ===== */
-/* ---------- 파일 파서 (ZIP / XLSX / HWPX / DOCX / PDF) & 선택적 Gemini 연동 ---------- */
+/* ---------- 스마트 통합 자료 투입구 (HWPX · XLSX · DOCX · JSON · 텍스트 일괄 자동 분배) ---------- */
 const GEMINI_KEY_STORE="dample-gemini-key", GEMINI_MODEL_STORE="dample-gemini-model";
-let geminiMsg="", pendingGemini=null;
+let geminiMsg="";
 
 function geminiKey(){try{return localStorage.getItem(GEMINI_KEY_STORE)||"";}catch(e){return "";}}
 function geminiModel(){try{return localStorage.getItem(GEMINI_MODEL_STORE)||"gemini-flash-latest";}catch(e){return "gemini-flash-latest";}}
@@ -1830,50 +1829,162 @@ async function extractDocx(buf){
  return xmlParagraphText(xmlDoc(b));
 }
 
-function parseIntakeText(text,source){
- const found=[];
- const gd=curGradeObj();
- let m=text.match(/([가-힣]{2,12}초등학교)/);
- if(m&&!S.manual.school){S.school.name=m[1];found.push(`학교명: ${m[1]}`);}
- m=text.match(/(\d{4})\s*학년도/);
- if(m&&!S.manual.year){S.school.year=+m[1];found.push(`학년도: ${m[1]}`);}
- m=text.match(/([1-6])\s*학년/);
- if(m){S.ui.grade=m[1];found.push(`대상 학년 전환: ${m[1]}학년`);}
+/* ---------- 텍스트/표 데이터를 1~6단계 항목에 자동으로 분배해 채워주는 통합 파서 ---------- */
+function parseIntakeText(text,source,hintGrade){
+ const stepLog={1:[],2:[],3:[],5:[],6:[]};
+ const lines=String(text||"").split(/\r?\n/);
 
- // 날짜 + 행사 추출
- text.split(/\n/).forEach(line=>{
-  const dm=line.match(/(20\d{2})[-./](\d{1,2})[-./](\d{1,2})/)||line.match(/(\d{1,2})월\s*(\d{1,2})일/);
-  if(dm){
+ // 대상 학년 감지 (파일명 우선 -> 본문)
+ let targetGrade=hintGrade||"";
+ const fnM=String(source||"").match(/([1-6])\s*학년/);
+ if(fnM)targetGrade=fnM[1];
+ if(!targetGrade){
+  const bm=text.match(/([1-6])\s*학년\s*교육과정/)||text.match(/([1-6])\s*학년/);
+  if(bm)targetGrade=bm[1];
+ }
+ if(!targetGrade)targetGrade=curGradeStr();
+ const gd=S.grades[targetGrade]||curGradeObj();
+
+ // [1단계] 학교명, 학년도, 교육비전, 학급 경영 조직표
+ const schM=text.match(/([가-힣]{2,14}초등학교)/);
+ if(schM&&!S.manual.name){S.school.name=schM[1];stepLog[1].push(`학교명: ${schM[1]}`);}
+ const yrM=text.match(/(20\d{2})\s*학년도/);
+ if(yrM&&!S.manual.year){S.school.year=+yrM[1];stepLog[1].push(`학년도: ${yrM[1]}`);}
+
+ let orgMode=false, tripMode=false;
+ lines.forEach(raw=>{
+  const line=raw.trim();
+  if(!line)return;
+  const cols=line.split("\t").map(c=>c.trim());
+
+  // 교육비전 행
+  if(cols[0]&&cols[0].includes("교육비전")&&cols[1]&&!S.manual.vision){
+   S.school.vision=cols[1];stepLog[1].push(`교육비전 반영`);
+  }
+
+  // 학급 경영 조직표 감지 ("학반 | 담임 | 연구교과 | 학급 특색 | ...")
+  if(cols.length>=4&&cols[0].includes("학반")&&cols[1].replace(/\s/g,"").includes("담임")){orgMode=true;return;}
+  if(orgMode){
+   const cNoM=cols[0].match(/^(\d{1,2})/);
+   if(cNoM&&cols[1]&&cols[1].length<=10){
+    const cNo=+cNoM[1];
+    let cls=classesOfGrade(targetGrade).find(c=>+c.classNo===cNo);
+    if(!cls){
+     cls={id:`c-${targetGrade}-${cNo}`,grade:targetGrade,classNo:cNo,teacher:"",researchSubject:"",classFeature:"",schoolDuty:"",gradeDuty:"",clubName:"",
+      sem:{1:{timetable:makeEmptyTimetable(),fixed:{},assignments:{},progress:generateProgressForSem(gd.subjects,1,targetGrade,false),progressVariants:{},neisText:"",neisApproved:{}},
+           2:{timetable:makeEmptyTimetable(),fixed:{},assignments:{},progress:generateProgressForSem(gd.subjects,2,targetGrade,false),progressVariants:{},neisText:"",neisApproved:{}}}};
+     S.classes.push(cls);
+    }
+    cls.teacher=cols[1]||cls.teacher;
+    if(cols[2])cls.researchSubject=cols[2];
+    if(cols[3])cls.classFeature=cols[3];
+    if(cols[4])cls.schoolDuty=cols[4];
+    if(cols[5])cls.gradeDuty=cols[5];
+    if(cols[6])cls.clubName=cols[6];
+    stepLog[1].push(`${targetGrade}-${cNo}반 조직(${cls.teacher})`);
+    return;
+   }else if(cols.length<3){orgMode=false;}
+  }
+
+  // [2단계] 학사일정(날짜+행사) 및 현장체험학습
+  if(cols.length>=4&&cols[0].includes("횟수")&&cols[2]&&cols[2].includes("장소")){tripMode=true;return;}
+  if(tripMode){
+   if(/^\d+회?$/.test(cols[0])&&cols[2]){
+    const rec={seq:gd.curriculumDoc.fieldTrips.length+1,date:cols[1]||"",place:cols[2]||"",theme:cols[3]||"",hours:cols[4]||"6시간",transport:cols[5]||"버스",buses:cols[6]||""};
+    if(!gd.curriculumDoc.fieldTrips.some(f=>f.place===rec.place&&f.date===rec.date)){
+     gd.curriculumDoc.fieldTrips.push(rec);
+     stepLog[2].push(`현장체험(${rec.place})`);
+    }
+    return;
+   }else if(cols.length<3){tripMode=false;}
+  }
+
+  const dm=line.match(/(20\d{2})[-./](\d{1,2})[-./](\d{1,2})/)||line.match(/^(\d{1,2})월\s*(\d{1,2})일/);
+  if(dm&&cols.length<=3){
    const date=dm.length===4?`${dm[1]}-${String(dm[2]).padStart(2,"0")}-${String(dm[3]).padStart(2,"0")}`
     :`${S.school.year}-${String(dm[1]).padStart(2,"0")}-${String(dm[2]).padStart(2,"0")}`;
    const name=line.replace(dm[0],"").replace(/^[\s,:\-·\t]+|[\s,\t]+$/g,"").slice(0,40);
-   if(name&&name.length>=2&&!/시간|시수|차시/.test(name)){
-    const type=/개학식|방학식|시업식/.test(name)?"행사":/현장체험|체육대회|전일/.test(name)?"전일행사":/휴업|방학/.test(name)?"휴업일":"행사";
+   if(name&&name.length>=2&&!/시간|시수|차시|주수/.test(name)&&validDateStr(date)){
+    const type=/개학식|방학식|시업식/.test(name)?"행사":/현장체험|체육대회|수련|전일/.test(name)?"전일행사":/휴업|방학/.test(name)?"휴업일":"행사";
     if(!S.school.events.some(e=>e.date===date&&e.name===name)){
      S.school.events.push({date,name,type});
-     found.push(`${type}: ${date} ${name}`);
+     stepLog[2].push(`${type}(${date} ${name})`);
     }
    }
   }
+
+  // [3단계] 교과 시수표 행 감지 (예: "국어 | 204 | -14 | 190 | -6.9%" 또는 "교과 | 국어 | 204 | 0 | 204")
+  gd.subjects.forEach(s=>{
+   const nameIdx=cols.findIndex(c=>c.replace(/\s/g,"")===s.name.replace(/\s/g,"")||(s.name==="창체"&&c.replace(/\s/g,"")==="창의적체험활동"));
+   if(nameIdx>=0&&cols.length>=nameIdx+3){
+    const nums=cols.slice(nameIdx+1).map(x=>parseInt(x.replace(/[,+]/g,""),10)).filter(n=>Number.isFinite(n));
+    if(nums.length>=3&&nums[0]>=20&&nums[0]<=400&&nums[2]>=20&&nums[2]<=400){
+     s.base=nums[0];
+     const ann=nums[2];
+     s.plan1=Math.round(ann/2);s.plan2=ann-s.plan1;
+     stepLog[3].push(`${targetGrade}학년 ${s.name} ${ann}시간`);
+    }
+   }
+  });
+  // 학교자율시간 행 감지
+  const autoIdx=cols.findIndex(c=>c.replace(/\s/g,"").includes("자율시간")&&c.length<=10);
+  if(autoIdx>=0&&+targetGrade>=3){
+   const nums=cols.slice(autoIdx+1).map(x=>parseInt(x.replace(/[,+]/g,""),10)).filter(n=>Number.isFinite(n)&&n>=10&&n<=80);
+   if(nums.length){
+    const hrs=nums[nums.length-1];
+    gd.autonomy.enabled=true;gd.autonomy.hours=hrs;
+    let aSubj=gd.subjects.find(x=>x.name==="학교자율시간");
+    if(!aSubj){aSubj={name:"학교자율시간",group:"자율시간",base:0,delta:hrs,plan1:0,plan2:hrs,weekly:2,publisher:"해당 없음",competency:"학교자율 역량"};gd.subjects.push(aSubj);}
+    else{aSubj.plan1=0;aSubj.plan2=hrs;}
+    stepLog[3].push(`${targetGrade}학년 학교자율시간 ${hrs}시간`);
+   }
+  }
+
+  // [6단계] 학년 특색 (⊙ ...) & 학년 목표 (가. / 나. / 다.)
+  if(line.startsWith("⊙")&&line.length>4&&line.length<90){
+   gd.curriculumDoc.specialFeature=line.replace(/^⊙\s*/,"");
+   stepLog[6].push(`${targetGrade}학년 특색 반영`);
+  }
  });
 
- // 범교과 요구 시수 추출
+ // [5단계] 범교과 요구 시수
  gd.topics.forEach(t=>{
   const re=new RegExp(t.name.replace(/[.*+?^${}()|[\]\\]/g,"\\$&")+"[^0-9]{0,8}(\\d{1,3})\\s*(시간|차시)");
   const mm=text.match(re);
-  if(mm){t.req=+mm[1];found.push(`범교과 ${t.name} ${mm[1]}차시`);}
+  if(mm){t.req=+mm[1];stepLog[5].push(`${t.name} ${mm[1]}차시`);}
  });
 
- if(!found.length)found.push("자동 추출할 항목을 찾지 못했습니다. (예: 2026-04-17 봄 현장체험학습, 인성교육 8시간)");
- S.intakeLog.push(`<b>[${esc(source)}]</b> `+found.map(esc).join(" · "));
+ // [3단계] 출판사 자동 감지
+ PUBLISHER_OPTIONS.filter(p=>p!=="해당 없음").forEach(pub=>{
+  gd.subjects.forEach(s=>{
+   const re=new RegExp(s.name.replace(/[.*+?^${}()|[\]\\]/g,"\\$&")+"[^가-힣A-Za-z0-9]{0,4}"+pub.replace(/[.*+?^${}()|[\]\\]/g,"\\$&"));
+   if(re.test(text)&&s.publisher!==pub){s.publisher=pub;stepLog[3].push(`${s.name}(${pub})`);}
+  });
+ });
+
+ syncGradeProgress(targetGrade);
+ S.ui.grade=targetGrade;
+ const gCls=classesOfGrade(targetGrade);
+ if(gCls.length)S.ui.classId=gCls[0].id;
+
+ const summaryParts=[];
+ [[1,"1단계(학교·조직)"],[2,"2단계(학사·체험)"],[3,"3단계(시수·자율)"],[5,"5단계(창체·범교과)"],[6,"6단계(경영·특색)"]].forEach(([st,lbl])=>{
+  if(stepLog[st].length){
+   const uniq=[...new Set(stepLog[st])];
+   summaryParts.push(`<b>${lbl}</b> ${uniq.slice(0,5).join(", ")}${uniq.length>5?` 외 ${uniq.length-5}건`:""}`);
+  }
+ });
+ if(!summaryParts.length)summaryParts.push("자동 추출할 항목을 찾지 못했습니다. (학년 시수표·학사일정·학급조직표·범교과 요구시수 형식을 지원합니다)");
+ S.intakeLog.push(`<b>[${esc(source)} → ${targetGrade}학년]</b> `+summaryParts.join(" · "));
  S.sample=false;
  save();render();
+ return {targetGrade,counts:Object.fromEntries(Object.entries(stepLog).map(([k,v])=>[k,v.length]))};
 }
 
 async function handleIntakeFiles(files){
  for(const file of [...files]){
   const ext=(file.name.split(".").pop()||"").toLowerCase();
-  const rec={name:file.name,status:"해석 중…",ok:null,chars:0,preview:""};
+  const rec={name:file.name,status:"분석 중…",ok:null,chars:0,preview:""};
   intakeFiles.push(rec);render();
   try{
    const buf=new Uint8Array(await file.arrayBuffer());
@@ -1886,14 +1997,17 @@ async function handleIntakeFiles(files){
    }
    if(["txt","csv","md"].includes(ext)||file.type.startsWith("text/")){
     const text=new TextDecoder("utf-8").decode(buf);
-    rec.ok=true;rec.chars=text.length;rec.preview=text.slice(0,1500);rec.status="텍스트 추출 완료";
-    parseIntakeText(text,file.name);continue;
+    rec.ok=true;rec.chars=text.length;rec.preview=text.slice(0,1500);
+    const r=parseIntakeText(text,file.name);
+    rec.status=`텍스트 분석 완료 → ${r.targetGrade}학년 자동 반영`;
+    render();continue;
    }
    if(ext==="xlsx"||ext==="hwpx"||ext==="docx"){
     const text=ext==="xlsx"?await extractXlsx(buf):ext==="hwpx"?await extractHwpx(buf):await extractDocx(buf);
     rec.ok=true;rec.chars=text.length;rec.preview=text.slice(0,1500);
-    rec.status=`${ext.toUpperCase()} 직접 추출 완료 (${text.length}자)`;
-    parseIntakeText(text,file.name);continue;
+    const r=parseIntakeText(text,file.name);
+    rec.status=`${ext.toUpperCase()} 직접 추출(${text.length}자) → ${r.targetGrade}학년 1~6단계 자동 분배 완료`;
+    render();continue;
    }
    rec.ok=false;rec.status="지원 형식: hwpx, xlsx, docx, json(취합), txt, csv (구형 hwp/xls는 hwpx/xlsx로 저장 후 투입)";
    render();
@@ -1902,19 +2016,6 @@ async function handleIntakeFiles(files){
    render();
   }
  }
-}
-
-async function callGemini(prompt){
- const key=geminiKey();if(!key)throw new Error("API 키 없음");
- const model=geminiModel().trim()||"gemini-flash-latest";
- const res=await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent`,{
-  method:"POST",headers:{"Content-Type":"application/json","x-goog-api-key":key},
-  body:JSON.stringify({contents:[{parts:[{text:prompt}]}],generationConfig:{temperature:0,responseMimeType:"application/json"}})
- });
- if(!res.ok)throw new Error("HTTP "+res.status);
- const data=await res.json();
- const txt=data?.candidates?.[0]?.content?.parts?.map(x=>x.text||"").join("")||"";
- return JSON.parse(txt.replace(/^```(?:json)?\s*/i,"").replace(/\s*```$/,""));
 }
 
 
@@ -2675,9 +2776,18 @@ function docCurriculum5ChHtml(grade){
  };
 
  return `<h1>${S.school.year}학년도 ${grade}학년 교육과정 편성·운영 계획</h1>
-  <p style="text-align:center"><b>${esc(S.school.name||"초등학교")}</b> · ${grade}학년 (${gClasses.length}학급)</p>
+  <p style="text-align:center"><b>${esc(S.school.name||"초등학교")}</b> · ${grade}학년 (${gClasses.length}학급 · 담임 ${gClasses.map(c=>esc(c.teacher||c.classNo+"반")).join(", ")})</p>
 
-  <h2>Ⅰ. 학년교육과정의 기저</h2>
+  <h3>차 례</h3>
+  <table><thead><tr><th>장</th><th>주요 구성 내용</th></tr></thead><tbody>
+   <tr><td><b>Ⅰ. 학년교육과정의 기저</b></td><td class="left">1. 학교 교육의 방향 · 2. 학년 실태 분석</td></tr>
+   <tr><td><b>Ⅱ. 학년·학급 경영</b></td><td class="left">1. 학년 교육 목표 · 2. 학년 경영 중점 · 3. 학년 교육 특색 · 4. 학년 경영 조직</td></tr>
+   <tr><td><b>Ⅲ. 학년교육과정 편제와 시간 운영</b></td><td class="left">1. 편제와 시간 배당 · 2. 연간 시간 운영 · 3. 학교자율시간 · 4. 연간 학사일정</td></tr>
+   <tr><td><b>Ⅳ. 교육과정 운영</b></td><td class="left">1. 교과 운영 · 2. 창의적 체험활동(3영역) · 3. 안전교육(7대 51차시) 및 범교과 · 4. 현장체험학습 · 5. 교육과정 재구성(프로젝트)</td></tr>
+   <tr><td><b>Ⅴ. 역량기반 과정중심 평가</b></td><td class="left">1. 교과 평가의 실제 · 2. 과정중심 수행평가 계획 · 3. 창체 평가 · 4. 행동특성 및 종합의견</td></tr>
+  </tbody></table>
+
+  <h2 class="page-break">Ⅰ. 학년교육과정의 기저</h2>
   <h3>1. 학교 교육의 방향</h3>
   <table><thead><tr><th>교육비전</th><th colspan="3">${esc(S.school.vision||"")}</th></tr></thead><tbody>
    <tr>${(S.school.pillars||["","","",""]).slice(0,4).map(p=>`<td>${esc(p)}</td>`).join("")}</tr>
@@ -2910,6 +3020,65 @@ async function exportAllXlsxWorkbook(){
  }
 }
 
+/* ---------- 특정 학년 또는 전교(1~6학년) 선택 일괄 제작 (HWPX/ZIP · XLSX · PDF) ---------- */
+async function exportSelectedGradesHwpx(grades){
+ try{
+  const list=(grades&&grades.length)?grades:[curGradeStr()];
+  if(list.length===1){
+   return exportDocHwpx("curriculum",{grade:list[0]});
+  }
+  const entries=[];
+  for(const g of list){
+   const html=docCurriculum5ChHtml(g);
+   const title=`${S.school.name||"학교"} ${S.school.year}학년도 ${g}학년 교육과정 편성·운영 계획`;
+   const hBlob=await buildHwpxFromHtml(html,title,false);
+   const bytes=new Uint8Array(await hBlob.arrayBuffer());
+   entries.push({name:`(붙임)${S.school.year}학년도_${g}학년_교육과정_편성운영계획.hwpx`,data:bytes,store:true});
+  }
+  const zipBlob=await buildZipArchive(entries,"application/zip");
+  const tag=list.length===6?"전학년(1-6)":list.join(",")+"학년";
+  const fname=`${S.school.name||"학교"}_${S.school.year}_${tag}_교육과정_HWPX_${todayCompact()}.zip`;
+  const url=triggerBlobDownload(fname,zipBlob);
+  const sizeKb=(zipBlob.size/1024).toFixed(1);
+  showToastHtml(`✔ 선택 ${list.length}개 학년 HWPX 일괄 묶음 생성 완료 (${sizeKb}KB) · 자동 저장이 안 되면 클릭: <a href="${url}" download="${esc(fname)}" style="color:inherit;text-decoration:underline;font-weight:800">${esc(fname)}</a>`,"ok");
+ }catch(e){
+  showToast(`⚠ 다학년 HWPX 일괄 생성 실패: ${e.message}`,"err");
+ }
+}
+
+async function exportSelectedGradesXlsx(grades){
+ try{
+  const list=(grades&&grades.length)?grades:[curGradeStr()];
+  if(list.length===1){
+   return exportDocXlsx("curriculum",{grade:list[0]});
+  }
+  const allSheets=[];
+  allSheets.push(...htmlToXlsxSheets(docEvalHtml(),"전교총괄"));
+  list.forEach(g=>{
+   const shs=htmlToXlsxSheets(docPlanHtml(g),`${g}학년_시수`);
+   allSheets.push(...shs);
+   allSheets.push(...htmlToXlsxSheets(docCreativeHtml(g),`${g}학년_창체`));
+   const rep=classesOfGrade(g)[0];
+   if(rep)allSheets.push(...htmlToXlsxSheets(docSafetyHtml(rep),`${g}학년_안전51`));
+  });
+  const blob=await buildXlsxBlob(allSheets);
+  const tag=list.length===6?"전학년(1-6)":list.join(",")+"학년";
+  const fname=`${S.school.name||"학교"}_${S.school.year}_${tag}_교육과정_${todayCompact()}.xlsx`;
+  const url=triggerBlobDownload(fname,blob);
+  const sizeKb=(blob.size/1024).toFixed(1);
+  showToastHtml(`✔ 선택 ${list.length}개 학년 통합 엑셀 생성 완료 (${sizeKb}KB · ${allSheets.length}개 시트) · 클릭: <a href="${url}" download="${esc(fname)}" style="color:inherit;text-decoration:underline;font-weight:800">${esc(fname)}</a>`,"ok");
+ }catch(e){
+  showToast(`⚠ 다학년 엑셀 생성 실패: ${e.message}`,"err");
+ }
+}
+
+function printSelectedGradesPdf(grades){
+ const list=(grades&&grades.length)?grades:[curGradeStr()];
+ $("#pageStyle").textContent=`@page{size:A4 portrait;margin:12mm}`;
+ $("#printArea").innerHTML=list.map((g,idx)=>(idx?'<div class="page-break"></div>':"")+docCurriculum5ChHtml(g)).join("");
+ window.print();
+}
+
 function openDocPreview(kind,opts={}){
  const meta=DOC_CATALOG.find(d=>d.id===kind)||{label:kind,landscape:false};
  const html=buildDocHtml(kind,opts);
@@ -2978,7 +3147,7 @@ async function fillSchoolHwpxTemplate(file){
 
 
 /* ===== src/js/views_part1.js ===== */
-/* ---------- 공통 내보내기 3종 버튼 헬퍼 ---------- */
+/* ---------- 공통 내보내기 3종 버튼 & 단계 이동 바 ---------- */
 function exportBarHtml(docId,extraBtns=""){
  return `<div class="exp-row">
   ${extraBtns}
@@ -2988,145 +3157,45 @@ function exportBarHtml(docId,extraBtns=""){
   <button type="button" class="btn sm pdf" data-exp-pdf="${docId}">PDF/인쇄</button>
  </div>`;
 }
-
-/* ---------- 탭 0: 전교 현황 · 편성 오류점검 (스쿨마스터 통합 홈) ---------- */
-function renderEvalTab(){
- const ev=evaluateSchool();
- const curEv=ev.byGrade.find(g=>g.grade===curGradeStr())||ev.byGrade[0];
- const errCls=ev.totalErrors?"err":ev.totalWarns?"warn":"ok";
- return `<div class="page-head">
-  <div>
-   <h2><span class="step-no">1.</span> 전교 교육과정 편성 현황 · 오류 점검</h2>
-   <p class="hint">${esc(S.school.name||"우리 학교")} ${S.school.year}학년도 전교(1~6학년 · ${ev.totalClasses}학급)의 2022 개정 시수, 창체, 안전(51차시), 범교과, 전담 충돌을 한눈에 확인하고 학년교육과정(Ⅰ~Ⅴ장) 파일을 바로 제작합니다.</p>
-  </div>
-  <div class="page-tools">
-   ${exportBarHtml("eval",`<button type="button" class="btn sm good" id="exportAllXlsxTop">전교 통합 엑셀(.xlsx)</button>`)}
-  </div>
- </div>
-
- <div class="grid4" style="margin-bottom:18px">
-  <div class="kpi ${errCls}">
-   <div class="kpi-label">전교 편성 오류 점검</div>
-   <div class="kpi-val">${ev.totalErrors===0?"이상 없음":`오류 ${ev.totalErrors}건`}</div>
-   <div class="kpi-sub">이상 없는 학년 ${ev.cleanGrades}/6 · 확인 ${ev.totalWarns}건</div>
-  </div>
-  <div class="kpi ${ev.conflicts.length?"err":"ok"}">
-   <div class="kpi-label">전교 전담·특별실 충돌</div>
-   <div class="kpi-val">${ev.conflicts.length}건</div>
-   <div class="kpi-sub">전담 ${S.teachers.length}명 · 특별실 ${S.rooms.length}곳</div>
-  </div>
-  <div class="kpi ${ev.byGrade.every(g=>g.safety.totalOk)?"ok":"warn"}">
-   <div class="kpi-label">안전교육 7대(51차시) 충족</div>
-   <div class="kpi-val">${ev.byGrade.filter(g=>g.safety.totalOk).length} / 6학년</div>
-   <div class="kpi-sub">51차시 + 재난훈련 2종 이상 기준</div>
-  </div>
-  <div class="kpi">
-   <div class="kpi-label">현재 선택 학년 (${curEv.grade}학년)</div>
-   <div class="kpi-val">${curEv.planSum}시간 <span class="pill ${curEv.statusClass}">${curEv.statusText}</span></div>
-   <div class="kpi-sub">${curEv.classCount}학급 · 안전 ${curEv.safety.totalActual}/51차시</div>
-  </div>
- </div>
-
- <div class="card-title"><h3>전교 1~6학년 편성 현황 및 학년교육과정(Ⅰ~Ⅴ장) 바로 제작</h3>
-  <span class="small">학년을 누르면 해당 학년으로 전환되며, 오른쪽 버튼으로 학년교육과정 HWPX·엑셀·PDF를 즉시 생성합니다.</span>
- </div>
- <div class="tbl-wrap" style="margin-bottom:18px"><table>
-  <thead><tr><th>학년</th><th>학급</th><th>연간시수</th><th>자율시간</th><th>창체3영역</th><th>안전(51)</th><th>범교과</th><th>오류점검</th><th>학년교육과정(Ⅰ~Ⅴ) 바로 제작</th></tr></thead>
-  <tbody>
-   ${ev.byGrade.map(g=>{
-    const pick=id=>g.items.find(x=>x.id===id);
-    const pill=it=>`<span class="pill ${it.state}">${it.state==="ok"?"충족":it.state==="warn"?"확인":"오류"}</span>`;
-    const isOn=g.grade===curGradeStr();
-    return `<tr style="${isOn?"background:#edf3fb;font-weight:700":""}">
-     <td><button type="button" class="btn sm ${isOn?"navy":"sub"}" data-switch-grade="${g.grade}">${g.grade}학년</button></td>
-     <td>${g.classCount}반</td>
-     <td><b>${g.planSum}시간</b></td>
-     <td>${pill(pick("autonomy"))}</td>
-     <td>${pill(pick("creative"))}</td>
-     <td><b>${g.safety.totalActual}/51</b></td>
-     <td>${pill(pick("topics"))}</td>
-     <td><span class="pill ${g.statusClass}">${g.statusText}</span></td>
-     <td>
-      <div class="exp-row" style="justify-content:center">
-       <button type="button" class="btn sm hwpx" data-grade-hwpx="${g.grade}">HWPX</button>
-       <button type="button" class="btn sm xlsx" data-grade-xlsx="${g.grade}">엑셀</button>
-       <button type="button" class="btn sm pdf" data-grade-pdf="${g.grade}">PDF</button>
-      </div>
-     </td>
-    </tr>`;
-   }).join("")}
-  </tbody>
- </table></div>
-
- <div class="grid2">
-  <div class="card white">
-   <div class="card-title">
-    <h3>${curEv.grade}학년 편성·오류 점검 상세</h3>
-    ${exportBarHtml("curriculum")}
-   </div>
-   <ul class="check-list">
-    ${curEv.items.map(it=>`<li data-goto="${it.tab}">
-     <div>
-      <span class="pill ${it.state}">${it.state==="ok"?"충족":it.state==="warn"?"확인":"오류"}</span>
-      <b style="margin-left:6px">${esc(it.name)}</b>
-      <div class="small" style="margin-top:2px">${esc(it.msg)}</div>
-     </div>
-     <span class="small">이동 →</span>
-    </li>`).join("")}
-   </ul>
-  </div>
-
-  <div class="card">
-   <div class="card-title"><h3>스쿨마스터 핵심 메뉴 바로가기</h3></div>
-   ${ev.conflicts.length
-    ?`<div class="notice">⚠ 전교 전담·특별실 충돌 ${ev.conflicts.length}건 발생<ul style="margin:6px 0 0;padding-left:18px">${ev.conflicts.slice(0,8).map(c=>`<li>${esc(c)}</li>`).join("")}</ul></div>`
-    :`<div class="notice ok">✔ 전교 ${ev.totalClasses}개 학급의 전담교사·특별실 시간표에 충돌이 없습니다.</div>`}
-   <div class="grid2" style="margin-top:12px">
-    <button type="button" class="btn navy" data-goto="2">시수 편성·자율시간</button>
-    <button type="button" class="btn navy" data-goto="3">전담·특별실 시간표</button>
-    <button type="button" class="btn sub" data-goto="4">창체(3영역) 편성</button>
-    <button type="button" class="btn sub" data-goto="5">안전 51차시·범교과</button>
-    <button type="button" class="btn sub" data-goto="6">진도표·프로젝트</button>
-    <button type="button" class="btn" data-goto="7">학년교육과정(Ⅰ~Ⅴ) 제작</button>
-   </div>
-  </div>
- </div>`;
+function stepFooterHtml(curIdx){
+ const prev=curIdx>0?`<button type="button" class="btn sub" data-goto="${curIdx-1}">← 이전: ${TABS[curIdx-1].label}</button>`:`<span></span>`;
+ const next=curIdx<TABS.length-1?`<button type="button" class="btn navy" data-goto="${curIdx+1}">다음: ${TABS[curIdx+1].label} →</button>`:`<span></span>`;
+ return `<div class="flex-between" style="margin-top:24px;padding-top:16px;border-top:1px solid var(--line)">${prev}${next}</div>`;
 }
 
-/* ---------- 탭 1: 기본정보 · 전교 학급 구성 · 자료 투입구 ---------- */
+/* ---------- 1단계: 학교 기본정보 · 전교 학급 구성 · 원클릭 통합 자료 투입구 ---------- */
 function renderInfoTab(){
  const sc=S.school;
  return `<div class="page-head">
   <div>
-   <h2><span class="step-no">2.</span> 학교 기본정보 · 학급 일괄 구성 · 자료 투입구</h2>
-   <p class="hint">학교 기본정보와 학기 기간을 설정하고, HWPX·엑셀·JSON(학년별 취합) 파일을 끌어다 넣어 바로 반영할 수 있습니다.</p>
+   <h2><span class="step-no">1단계.</span> 학교 기본정보 · 통합 자료 투입구</h2>
+   <p class="hint">왼쪽에 학교 정보를 직접 단계별로 입력하거나, 오른쪽 <b>통합 자료 투입구</b>에 엑셀(.xlsx)·한글(.hwpx) 파일을 넣으면 1~6단계 항목을 한꺼번에 자동으로 채워줍니다.</p>
   </div>
   <div class="page-tools">
    <button type="button" class="btn sub sm" id="exportJsonBtn">전체 JSON 백업</button>
-   <button type="button" class="btn navy sm" id="mergeJsonBtn">학년·학급 JSON 취합(병합)</button>
+   <button type="button" class="btn navy sm" id="mergeJsonBtn">학년·학급 JSON 취합</button>
    <input type="file" id="mergeJsonInput" accept=".json" multiple style="display:none">
   </div>
  </div>
 
  <div class="grid2">
   <div class="card">
-   <h3 style="margin-top:0">학교 기본정보 & 교육비전</h3>
+   <h3 style="margin-top:0">학교 기본정보 & 교육 방향 (직접 입력)</h3>
    <div class="grid2">
-    <div><label>학교명</label><input data-school="name" value="${esc(sc.name)}"></div>
+    <div><label>학교명</label><input data-school="name" value="${esc(sc.name)}" placeholder="예: 경운초등학교"></div>
     <div><label>학년도</label><input data-school="year" type="number" value="${sc.year}"></div>
    </div>
    <label>학교 교육비전</label>
    <input data-school="vision" value="${esc(sc.vision||"")}" placeholder="예: 배움의 빛을 따뜻하게 나누고 미래를 열어가는 행복한 학교">
+   <label>학교 교육 중점 (4개 지표)</label>
    <div class="grid2">
-    <div><label>1학기 시작일</label><input data-school="sem1Start" type="date" value="${sc.sem1Start}"></div>
-    <div><label>1학기 종료일</label><input data-school="sem1End" type="date" value="${sc.sem1End}"></div>
-    <div><label>2학기 시작일</label><input data-school="sem2Start" type="date" value="${sc.sem2Start}"></div>
-    <div><label>2학기 종료일</label><input data-school="sem2End" type="date" value="${sc.sem2End}"></div>
+    ${[0,1,2,3].map(i=>`<input data-pillar="${i}" value="${esc((sc.pillars||[])[i]||"")}" placeholder="교육지표 ${i+1}">`).join("")}
    </div>
-   <h3>전교 학급 수 원클릭 일괄 구성</h3>
-   <p class="small">각 학년 학급 수를 입력하고 적용하면 학년별 학급이 자동 생성·정리됩니다(기존 작성 학급은 보존).</p>
+
+   <h3>전교 학급 수 일괄 구성 (1~6학년)</h3>
+   <p class="small">학년별 반 수를 지정하면 학급이 자동 생성·정리됩니다. (이미 입력한 학급 자료는 보존)</p>
    <div class="grid6">
-    ${GRADES.map(g=>`<div><label style="text-align:center">${g}학년 반 수</label>
+    ${GRADES.map(g=>`<div><label style="text-align:center">${g}학년</label>
      <input data-grade-count="${g}" type="number" min="1" max="15" value="${classesOfGrade(g).length}" style="text-align:center"></div>`).join("")}
    </div>
    <div style="margin-top:10px">
@@ -3134,40 +3203,117 @@ function renderInfoTab(){
    </div>
   </div>
 
-  <div class="card">
-   <h3 style="margin-top:0">자료 투입구 (HWPX · XLSX · DOCX · JSON 취합)</h3>
+  <div class="card white">
+   <h3 style="margin-top:0">통합 자료 투입구 (1~6단계 한꺼번에 자동 입력)</h3>
+   <p class="small">학교 시수편성 엑셀(<b>.xlsx</b>), 학년교육과정 한글(<b>.hwpx</b>), 워드(<b>.docx</b>), 백업(<b>.json</b>)을 여러 개 동시에 넣을 수 있습니다. 학교명·학급조직·학사일정·현장체험·교과시수·자율시간·범교과·학년특색을 자동 인식해 각 단계에 분배합니다.</p>
    <div id="drop">
-    <div><b>한글(.hwpx) · 엑셀(.xlsx) · 워드(.docx) · 취합(.json)</b><br>여기로 끌어다 놓거나 파일을 선택하세요</div>
+    <div><b>한글(.hwpx) · 엑셀(.xlsx) · 워드(.docx) · 취합(.json)</b><br>여기로 끌어다 놓거나 파일을 선택하세요 (복수 파일 가능)</div>
     <button type="button" class="btn" id="pickFileBtn">파일 선택하기</button>
     <input type="file" id="fileInput" multiple style="display:none">
    </div>
-   <label>또는 학사일정·범교과 텍스트 붙여넣기</label>
-   <textarea id="pasteText" placeholder="예) 2026-04-17 봄 현장체험학습&#10;인성교육 8시간, 환경·지속가능발전교육 6시간">${esc(intakeText)}</textarea>
+   <label>또는 주요 정보 텍스트 붙여넣기 (학사일정·시수·범교과 등)</label>
+   <textarea id="pasteText" placeholder="예) 2026학년도 4학년&#10;2026-04-17 봄 현장체험학습&#10;인성교육 8시간, 환경·지속가능발전교육 6시간">${esc(intakeText)}</textarea>
    <div class="inline-row" style="margin-top:8px">
-    <button type="button" class="btn" id="parsePasteBtn">텍스트 자동 해석</button>
-    <button type="button" class="btn sub" id="sampleIntakeBtn">예시 텍스트 넣기</button>
+    <button type="button" class="btn" id="parsePasteBtn">붙여넣은 내용 자동 분배</button>
+    <button type="button" class="btn sub" id="sampleIntakeBtn">예시 텍스트 넣어보기</button>
    </div>
-   ${intakeFiles.length?`<div class="log"><b>파일 처리 결과</b><ul>${intakeFiles.slice(-8).map(f=>`<li>${f.ok?"✔":f.ok===false?"✘":"⏳"} <b>${esc(f.name)}</b> — ${esc(f.status)}</li>`).join("")}</ul></div>`:""}
-   ${S.intakeLog.length?`<div class="log"><b>해석 기록</b><ul>${S.intakeLog.slice(-10).map(x=>`<li>${x}</li>`).join("")}</ul></div>`:""}
+   ${intakeFiles.length?`<div class="log"><b>투입 파일 처리 현황</b><ul>${intakeFiles.slice(-8).map(f=>`<li>${f.ok?"✔":f.ok===false?"✘":"⏳"} <b>${esc(f.name)}</b> — ${esc(f.status)}</li>`).join("")}</ul></div>`:""}
+   ${S.intakeLog.length?`<div class="log"><b>단계별 자동 분배 기록</b><ul>${S.intakeLog.slice(-10).map(x=>`<li>${x}</li>`).join("")}</ul></div>`:""}
   </div>
  </div>
 
- <div class="card" style="margin-top:18px">
-  <div class="card-title"><h3>선택적 개인 Gemini API 키 (오프라인 기본 동작 · 키는 브라우저에만 보관)</h3></div>
-  <div class="grid3">
-   <div><label>Gemini API 키 ${geminiKey()?'<span class="good">(저장됨)</span>':''}</label>
-    <input id="geminiKey" type="password" placeholder="${geminiKey()?"저장됨 — 변경 시 새 키 입력":"AIza..."}"></div>
-   <div><label>모델 이름</label><input id="geminiModel" value="${esc(geminiModel())}"></div>
-   <div style="display:flex;align-items:flex-end;gap:6px">
-    <button type="button" class="btn sub" id="saveGeminiBtn">저장</button>
-    <button type="button" class="btn danger sm" id="delGeminiBtn">삭제</button>
-   </div>
-  </div>
-  ${geminiMsg?`<p class="small" style="margin:6px 0 0">${esc(geminiMsg)}</p>`:""}
- </div>`;
+ ${stepFooterHtml(0)}`;
 }
 
-/* ---------- 탭 2: 시수 · 학사일정 · 학교자율시간 ---------- */
+/* ---------- 2단계: 연간 학사일정 · 행사 · 단축/연장수업 · 현장체험학습 ---------- */
+function renderScheduleTab(){
+ const sc=S.school, g=curGradeStr(), gd=curGradeObj(), doc=gd.curriculumDoc;
+ const allHol=[...holidaysInRange(sc.sem1Start,sc.sem1End),...holidaysInRange(sc.sem2Start,sc.sem2End)];
+ const evRows=[...sc.events.map((e,idx)=>({...e,idx,auto:false})),...allHol.map(h=>({...h,auto:true}))]
+  .sort((a,b)=>a.date.localeCompare(b.date));
+ const repCls=classesOfGrade(g)[0]||curClass();
+ const ann1=getAnnualData(repCls,1), ann2=getAnnualData(repCls,2);
+
+ return `<div class="page-head">
+  <div>
+   <h2><span class="step-no">2단계.</span> 연간 학사일정 · 행사 · 단축/연장 · 현장체험학습</h2>
+   <p class="hint">1·2학기 기간과 학교 행사, 휴업일, 단축·연장수업일을 입력하면 모든 학년의 수업일수와 확보 시수가 자동 계산됩니다.</p>
+  </div>
+  <div class="page-tools">${exportBarHtml("events")}</div>
+ </div>
+
+ <div class="card" style="margin-bottom:16px">
+  <h3 style="margin-top:0">학기 기간 설정 (2026~2028 공휴일·대체공휴일 자동 반영)</h3>
+  <div class="grid4">
+   <div><label>1학기 시작일</label><input data-school="sem1Start" type="date" value="${sc.sem1Start}"></div>
+   <div><label>1학기 종료일</label><input data-school="sem1End" type="date" value="${sc.sem1End}"></div>
+   <div><label>2학기 시작일</label><input data-school="sem2Start" type="date" value="${sc.sem2Start}"></div>
+   <div><label>2학기 종료일</label><input data-school="sem2End" type="date" value="${sc.sem2End}"></div>
+  </div>
+  <p class="small" style="margin:8px 0 0">현재 ${g}학년 기준: 1학기 수업일 <b>${ann1.lessons.length}일</b> (확보 ${ann1.cap}시간) · 2학기 수업일 <b>${ann2.lessons.length}일</b> (확보 ${ann2.cap}시간) · 연간 총 <b>${ann1.lessons.length+ann2.lessons.length}일</b></p>
+ </div>
+
+ <div class="grid2">
+  <div class="card">
+   <h3 style="margin-top:0">전교 학사일정 (행사 · 전일행사 · 휴업일 · 공휴일)</h3>
+   <div class="inline-row" style="margin-bottom:8px">
+    <input id="evDate" type="date" style="width:145px">
+    <input id="evName" placeholder="행사·일정명" style="flex:1;min-width:120px">
+    <select id="evType" style="width:110px"><option>행사</option><option>전일행사</option><option>휴업일</option></select>
+    <button type="button" class="btn sm" id="addEventBtn">추가</button>
+   </div>
+   <div class="tbl-wrap" style="max-height:310px;overflow:auto"><table>
+    <thead><tr><th>날짜</th><th>요일</th><th>일정명</th><th>구분</th><th>삭제</th></tr></thead>
+    <tbody>
+     ${evRows.map(e=>`<tr><td>${e.date}</td><td>${"일월화수목금토"[dowOf(e.date)]}</td><td class="left">${esc(e.name)}</td>
+      <td>${e.type}${e.auto?"(자동)":""}</td>
+      <td>${e.auto?"-":`<button type="button" class="btn sm sub" data-del-event="${e.idx}">삭제</button>`}</td></tr>`).join("")}
+    </tbody>
+   </table></div>
+  </div>
+
+  <div class="card">
+   <h3 style="margin-top:0">단축·연장수업일 지정</h3>
+   <p class="small">단축일은 뒷교시가 제외되고, 연장일은 보충 교시가 추가되어 연간시간표와 진도 날짜에 자동 반영됩니다.</p>
+   <div class="inline-row" style="margin-bottom:8px">
+    <input id="adjDate" type="date" style="width:145px">
+    <input id="adjPeriods" type="number" min="1" max="8" placeholder="교시(예:4)" style="width:95px">
+    <input id="adjReason" placeholder="사유(예: 공개수업)" style="flex:1;min-width:110px">
+    <button type="button" class="btn sm" id="addAdjBtn">지정</button>
+   </div>
+   <div class="tbl-wrap" style="max-height:310px;overflow:auto"><table>
+    <thead><tr><th>날짜</th><th>교시</th><th>사유</th><th>삭제</th></tr></thead>
+    <tbody>
+     ${(sc.dayAdjustments||[]).map((a,i)=>`<tr><td>${a.date}</td><td><b>${a.periods}교시</b></td><td class="left">${esc(a.reason||"")}</td>
+      <td><button type="button" class="btn sm sub" data-del-adj="${i}">삭제</button></td></tr>`).join("")||'<tr><td colspan="4">지정된 단축·연장수업일이 없습니다.</td></tr>'}
+    </tbody>
+   </table></div>
+  </div>
+ </div>
+
+ <div class="card" style="margin-top:16px">
+  <h3 style="margin-top:0">${g}학년 현장체험학습 운영 계획 (Ⅳ-4장 반영)</h3>
+  <div class="inline-row" style="margin-bottom:8px">
+   <input id="ftDate" type="date" style="width:145px">
+   <input id="ftPlace" placeholder="장소" style="width:160px">
+   <input id="ftTheme" placeholder="학습주제" style="flex:1;min-width:160px">
+   <input id="ftHours" placeholder="시수(예: 6시간)" style="width:120px">
+   <button type="button" class="btn sm" id="addFtBtn">추가</button>
+  </div>
+  <div class="tbl-wrap"><table>
+   <thead><tr><th>횟수</th><th>학습 날짜</th><th>장소</th><th>학습주제</th><th>시수운영</th><th>이동</th><th>삭제</th></tr></thead>
+   <tbody>
+    ${(doc.fieldTrips||[]).map((f,i)=>`<tr><td>${i+1}회</td><td>${esc(f.date)}</td><td>${esc(f.place)}</td><td class="left">${esc(f.theme)}</td>
+     <td>${esc(f.hours)}</td><td>${esc(f.transport||"전세버스")}</td>
+     <td><button type="button" class="btn sm sub" data-del-ft="${i}">삭제</button></td></tr>`).join("")||'<tr><td colspan="7">등록된 현장체험학습이 없습니다.</td></tr>'}
+   </tbody>
+  </table></div>
+ </div>
+
+ ${stepFooterHtml(1)}`;
+}
+
+/* ---------- 3단계: 학년 시수 편성 · 학교자율시간 · 교과서 출판사 ---------- */
 function renderPlanTab(){
  const g=curGradeStr(), gd=curGradeObj(), cls=curClass(), sem=curSem();
  const preset=GRADE_PRESETS_2022[g], pair=bandPairOf(g), bStd=BAND_STANDARDS_2022[bandKeyOf(g)];
@@ -3177,15 +3323,10 @@ function renderPlanTab(){
  const annSum=plan1Sum+plan2Sum, baseSum=gd.subjects.reduce((a,s)=>a+(+s.base||0),0);
  const activeAnn=sem===1?ann1:ann2;
 
- // 학사일정 + 공휴일
- const allHol=[...holidaysInRange(S.school.sem1Start,S.school.sem1End),...holidaysInRange(S.school.sem2Start,S.school.sem2End)];
- const evRows=[...S.school.events.map((e,idx)=>({...e,idx,auto:false})),...allHol.map(h=>({...h,auto:true}))]
-  .sort((a,b)=>a.date.localeCompare(b.date));
-
  return `<div class="page-head">
   <div>
-   <h2><span class="step-no">3.</span> ${g}학년 시수 편성 · 학교자율시간 · 학사일정</h2>
-   <p class="hint">2022 개정 교육과정 기준 시수 대비 ±20% 자율화 증감율과 학년군(${pair[0]}~${pair[1]}학년군) 총량을 자동 검증합니다.</p>
+   <h2><span class="step-no">3단계.</span> ${g}학년 시수 편성 · 학교자율시간 · 교과서 출판사</h2>
+   <p class="hint">2022 개정 교육과정 기준 시수 대비 ±20% 자율화 증감율과 학년군(${pair[0]}~${pair[1]}학년군) 2년 총량을 편성합니다.</p>
   </div>
   <div class="page-tools">
    <button type="button" class="btn sub sm" id="resetGradePreset">${g}학년 2022 표준 초기화</button>
@@ -3239,17 +3380,15 @@ function renderPlanTab(){
   <input data-auto-f="desc" value="${esc(gd.autonomy.desc||"")}" placeholder="예: 온라인 협업, 데이터 리터러시, 지역 안전·생태 탐구">
  </div>`:""}
 
- <h3>${g}학년 교과·창체 시수 배당표 (자율화 증감율 자동 검증)</h3>
+ <h3>${g}학년 교과·창체 시수 배당표 (자율화 증감율)</h3>
  <div class="tbl-wrap"><table>
-  <thead><tr><th>영역</th><th>교과</th><th>2022 기준</th><th>1학기 계획</th><th>2학기 계획</th><th>연간 배당</th><th>증감(율)</th><th>주당 시수</th><th>${sem}학기 전개</th><th>편차</th></tr></thead>
+  <thead><tr><th>영역</th><th>교과</th><th>2022 기준</th><th>1학기 계획</th><th>2학기 계획</th><th>연간 배당</th><th>증감(율)</th><th>주당 시수</th><th>${sem}학기 전개</th><th>출판사</th></tr></thead>
   <tbody>
    ${gd.subjects.map((s,idx)=>{
     const ann=(+s.plan1||0)+(+s.plan2||0), diff=ann-(+s.base||0);
     const pct=s.base>0?((diff/s.base)*100):0;
     const over=s.base>0&&Math.abs(pct)>20.01;
     const deployed=activeAnn.counts[s.name]||0;
-    const termPlan=sem===1?(+s.plan1||0):(+s.plan2||0);
-    const tDiff=deployed-termPlan;
     return `<tr>
      <td>${esc(s.group||"교과")}</td>
      <td class="left"><b>${esc(s.name)}</b></td>
@@ -3260,7 +3399,10 @@ function renderPlanTab(){
      <td class="${over?"bad":diff!==0?"warn-txt":"good"}">${s.base>0?`${diff>0?"+":""}${diff} (${pct>0?"+":""}${pct.toFixed(1)}%)`:"+자율"}</td>
      <td><input data-subj="${idx}" data-k="weekly" type="number" min="0" max="15" value="${s.weekly}"></td>
      <td>${deployed}</td>
-     <td class="${tDiff===0?"good":"bad"}">${tDiff>0?"+":""}${tDiff}</td>
+     <td><select data-pub-idx="${idx}" style="min-width:110px">
+      <option value="">미선택</option>
+      ${PUBLISHER_OPTIONS.map(o=>`<option value="${esc(o)}" ${s.publisher===o?"selected":""}>${esc(o)}</option>`).join("")}
+     </select></td>
     </tr>`;
    }).join("")}
    <tr class="sum-row">
@@ -3268,12 +3410,12 @@ function renderPlanTab(){
     <td>${annSum-baseSum>=0?"+":""}${annSum-baseSum}</td>
     <td>${gd.subjects.reduce((a,s)=>a+(+s.weekly||0),0)}</td>
     <td>${Object.values(activeAnn.counts).reduce((a,b)=>a+b,0)}</td>
-    <td>${Object.values(activeAnn.counts).reduce((a,b)=>a+b,0)-(sem===1?plan1Sum:plan2Sum)}</td>
+    <td>-</td>
    </tr>
   </tbody>
  </table></div>
 
- <h3>${pair[0]}~${pair[1]}학년군 2년 총량 점검 (전교 ${pair[0]}·${pair[1]}학년 실시간 연동)</h3>
+ <h3>${pair[0]}~${pair[1]}학년군 2년 총량 시수표</h3>
  <div class="tbl-wrap"><table>
   <thead><tr><th>교과</th><th>${pair[0]}학년 연간</th><th>${pair[1]}학년 연간</th><th>학년군 합계</th><th>2022 학년군 기준</th><th>편차</th></tr></thead>
   <tbody>
@@ -3288,52 +3430,15 @@ function renderPlanTab(){
   </tbody>
  </table></div>
 
- <div class="grid2" style="margin-top:18px">
-  <div class="card">
-   <div class="card-title"><h3>전교 학사일정 (2026~2028 공휴일 자동)</h3>${exportBarHtml("events")}</div>
-   <div class="inline-row" style="margin-bottom:8px">
-    <input id="evDate" type="date" style="width:150px">
-    <input id="evName" placeholder="행사명" style="flex:1;min-width:130px">
-    <select id="evType" style="width:110px"><option>행사</option><option>전일행사</option><option>휴업일</option></select>
-    <button type="button" class="btn sm" id="addEventBtn">추가</button>
-   </div>
-   <div class="tbl-wrap" style="max-height:290px;overflow:auto"><table>
-    <thead><tr><th>날짜</th><th>요일</th><th>일정명</th><th>구분</th><th>삭제</th></tr></thead>
-    <tbody>
-     ${evRows.map(e=>`<tr><td>${e.date}</td><td>${"일월화수목금토"[dowOf(e.date)]}</td><td class="left">${esc(e.name)}</td>
-      <td>${e.type}${e.auto?"(자동)":""}</td>
-      <td>${e.auto?"-":`<button type="button" class="btn sm sub" data-del-event="${e.idx}">삭제</button>`}</td></tr>`).join("")}
-    </tbody>
-   </table></div>
-  </div>
-
-  <div class="card">
-   <h3 style="margin-top:0">단축·연장수업일 지정</h3>
-   <p class="small">단축일은 뒷교시가 제외되고, 연장일은 지정한 과목이 추가되어 연간시간표와 진도 날짜에 즉시 반영됩니다.</p>
-   <div class="inline-row" style="margin-bottom:8px">
-    <input id="adjDate" type="date" style="width:150px">
-    <input id="adjPeriods" type="number" min="1" max="8" placeholder="교시(예:4)" style="width:95px">
-    <input id="adjReason" placeholder="사유(예: 공개수업)" style="flex:1;min-width:120px">
-    <button type="button" class="btn sm" id="addAdjBtn">지정</button>
-   </div>
-   <div class="tbl-wrap" style="max-height:290px;overflow:auto"><table>
-    <thead><tr><th>날짜</th><th>교시</th><th>사유</th><th>삭제</th></tr></thead>
-    <tbody>
-     ${(S.school.dayAdjustments||[]).map((a,i)=>`<tr><td>${a.date}</td><td><b>${a.periods}교시</b></td><td class="left">${esc(a.reason||"")}</td>
-      <td><button type="button" class="btn sm sub" data-del-adj="${i}">삭제</button></td></tr>`).join("")||'<tr><td colspan="4">지정된 단축·연장수업일이 없습니다.</td></tr>'}
-    </tbody>
-   </table></div>
-  </div>
- </div>`;
+ ${stepFooterHtml(2)}`;
 }
 
-/* ---------- 탭 3: 시간표 · 전담교사 실시간 매트릭스 · 특별실 · 연간/주간 ---------- */
+/* ---------- 4단계: 시간표 · 전담교사 · 특별실 · 연간/주간시간표 ---------- */
 function renderTimetableTab(){
  const cls=curClass(), gd=curGradeObj(), sem=curSem(), cs=curClassSem(cls,sem);
  const mode=subTab.timetable||"class";
  const conflicts=allSchoolConflicts(sem);
  const maxP=Math.max(...gd.periods,5);
-
  const usedWeekly=name=>{let n=0;cs.timetable.forEach(r=>r.forEach(v=>{if(v===name)n++;}));return n;};
 
  let bodyHtml="";
@@ -3380,7 +3485,7 @@ function renderTimetableTab(){
      </select>
     </div>
    </div>
-   <div class="small" style="margin-top:8px">과목을 끌어다 놓거나 클릭 후 칸을 누르세요. 칸끼리 드래그하면 맞바꾸기됩니다. 전담·특별실 모드에서 칸을 누르면 즉시 지정/해제됩니다.</div>
+   <div class="small" style="margin-top:8px">과목을 끌어다 놓거나 클릭 후 칸을 누르세요. 칸끼리 드래그하면 맞바꾸기됩니다.</div>
   </div>
   <div class="ttwrap">
    <div>
@@ -3476,10 +3581,7 @@ function renderTimetableTab(){
  }else if(mode==="weekly"){
   const ann=getAnnualData(cls,sem);
   const mondays=[];
-  ann.lessons.forEach(l=>{
-   const mon=addDaysStr(l.date,-l.day);
-   if(!mondays.includes(mon))mondays.push(mon);
-  });
+  ann.lessons.forEach(l=>{const mon=addDaysStr(l.date,-l.day);if(!mondays.includes(mon))mondays.push(mon);});
   const selWeek=subTab.weekStart&&mondays.includes(subTab.weekStart)?subTab.weekStart:(mondays[0]||semRange(sem)[0]);
   bodyHtml=`<div class="card-title">
     <div class="inline-row">
@@ -3495,8 +3597,8 @@ function renderTimetableTab(){
 
  return `<div class="page-head">
   <div>
-   <h2><span class="step-no">4.</span> 시간표 · 전담교사 · 특별실 · 주간학습안내</h2>
-   <p class="hint">전교 전담교사와 특별실의 실시간 시간표를 확인하고, 충돌 없이 학급 시간표를 구성합니다.</p>
+   <h2><span class="step-no">4단계.</span> 시간표 · 전담교사 · 특별실 · 주간학습안내</h2>
+   <p class="hint">전교 전담교사와 특별실의 실시간 시간표를 확인하고, 충돌 없이 학급 시간표를 편성합니다.</p>
   </div>
   <div class="page-tools">${exportBarHtml("classes")}</div>
  </div>
@@ -3509,445 +3611,376 @@ function renderTimetableTab(){
   <button type="button" class="${mode==="annual"?"on":""}" data-subtab="timetable:annual">연간시간표 전개</button>
   <button type="button" class="${mode==="weekly"?"on":""}" data-subtab="timetable:weekly">주간학습안내</button>
  </div>
- ${bodyHtml}`;
-}
-
-/* ---------- 탭 4: 창의적 체험활동 (2022 개정 3영역) ---------- */
-function renderCreativeTab(){
- const g=curGradeStr(), gd=curGradeObj(), cr=gd.creative;
- const crSubj=gd.subjects.find(s=>s.name==="창체");
- const target1=crSubj?+crSubj.plan1||0:0, target2=crSubj?+crSubj.plan2||0:0, targetAll=target1+target2;
- const s1=cr.domains.reduce((a,d)=>a+(+d.sem1||0),0), s2=cr.domains.reduce((a,d)=>a+(+d.sem2||0),0), sAll=s1+s2;
- const match=(sAll===targetAll);
-
- return `<div class="page-head">
-  <div>
-   <h2><span class="step-no">5.</span> ${g}학년 창의적 체험활동 (2022 개정 3영역)</h2>
-   <p class="hint">자율·자치활동, 동아리활동, 진로활동 3개 영역의 학기별 배당 시수와 연간 운영 계획을 손쉽게 편성합니다.</p>
-  </div>
-  <div class="page-tools">${exportBarHtml("creative")}</div>
- </div>
-
- <div class="notice ${match?"ok":"warn"}">
-  ${match?`✔ 창체 3영역 합계(${sAll}시간)가 ${g}학년 창체 배당 시수(${targetAll}시간)와 정확히 일치합니다.`
-   :`⚠ 창체 3영역 합계(${sAll}시간) ≠ ${g}학년 창체 배당 시수(${targetAll}시간: 1학기 ${target1} / 2학기 ${target2}) — 아래 시수를 조정하세요.`}
- </div>
-
- <h3>1. 3영역 편제와 시간 배당</h3>
- <div class="tbl-wrap"><table>
-  <thead><tr><th>영역</th><th>1학기 시수</th><th>2학기 시수</th><th>연간 총계</th><th>주요 활동 내용 (세부영역)</th></tr></thead>
-  <tbody>
-   ${cr.domains.map((d,idx)=>`<tr>
-    <td><b>${esc(d.name)}</b></td>
-    <td><input data-cr-dom="${idx}:sem1" type="number" min="0" value="${d.sem1}"></td>
-    <td><input data-cr-dom="${idx}:sem2" type="number" min="0" value="${d.sem2}"></td>
-    <td><b>${(+d.sem1||0)+(+d.sem2||0)}시간</b></td>
-    <td class="left"><input data-cr-dom="${idx}:detail" value="${esc(d.detail||"")}" style="text-align:left"></td>
-   </tr>`).join("")}
-   <tr class="sum-row"><td>합계 (목표: ${target1} / ${target2} / ${targetAll})</td><td>${s1}</td><td>${s2}</td><td>${sAll}시간</td><td>-</td></tr>
-  </tbody>
- </table></div>
-
- <div class="card" style="margin-top:16px">
-  <div class="card-title"><h3>2. 창체 연간 운영 계획 (세부 활동)</h3>
-   <span class="small">예시 활동 칩을 클릭하면 바로 추가됩니다.</span>
-  </div>
-  <div style="margin-bottom:10px">
-   ${CREATIVE_DOMAINS.map(cd=>`<div style="margin-bottom:4px"><b class="small">${cd.name}:</b>
-    ${cd.samples.map(sm=>`<button type="button" class="btn sm sub" style="margin:2px" data-cr-sample="${cd.id}|${esc(sm)}">+ ${esc(sm)}</button>`).join("")}
-   </div>`).join("")}
-  </div>
-  <div class="inline-row" style="margin-bottom:10px">
-   <select id="crSem" style="width:95px"><option value="1">1학기</option><option value="2">2학기</option></select>
-   <input id="crMonth" placeholder="월(예: 4월)" style="width:90px">
-   <select id="crDom" style="width:140px">${CREATIVE_DOMAINS.map(d=>`<option value="${d.id}">${d.name}</option>`).join("")}</select>
-   <input id="crTitle" placeholder="세부 활동명" style="flex:1;min-width:160px">
-   <input id="crHours" type="number" min="1" max="40" value="2" style="width:80px">
-   <input id="crNote" placeholder="비고" style="width:110px">
-   <button type="button" class="btn sm" id="addCrActBtn">활동 추가</button>
-  </div>
-  <div class="tbl-wrap"><table>
-   <thead><tr><th>학기</th><th>월</th><th>영역</th><th>활동 내용</th><th>시수</th><th>비고</th><th>삭제</th></tr></thead>
-   <tbody>
-    ${(cr.activities||[]).map((a,idx)=>{
-     const dObj=CREATIVE_DOMAINS.find(x=>x.id===a.domain);
-     return `<tr><td>${a.sem}학기</td><td>${esc(a.month)}</td><td>${esc(dObj?dObj.name:a.domain)}</td>
-      <td class="left">${esc(a.title)}</td><td><b>${a.hours}</b></td><td>${esc(a.note||"")}</td>
-      <td><button type="button" class="btn sm sub" data-del-cract="${idx}">삭제</button></td></tr>`;
-    }).join("")||'<tr><td colspan="7">활동을 추가하거나 위 예시 칩을 클릭하세요.</td></tr>'}
-   </tbody>
-  </table></div>
- </div>`;
+ ${bodyHtml}
+ ${stepFooterHtml(3)}`;
 }
 
 
 /* ===== src/js/views_part2.js ===== */
-/* ---------- 탭 5: 학교안전교육(7대 표준안 51차시) & 범교과 학습주제 ---------- */
-function renderSafetyTopicsTab(){
- const cls=curClass(), gd=curGradeObj();
- const mode=subTab.safety||"safety7";
- const safety=getSafetySummary(cls);
- const topics=getTopicSummary(cls);
+/* ---------- 5단계: 교과 진도 · 창체(3영역) · 안전(51차시) · 범교과 · 프로젝트 ---------- */
+function renderOperationTab(){
+ const cls=curClass(), gd=curGradeObj(), sem=curSem(), cs=curClassSem(cls,sem);
+ const mode=subTab.operation||"progress";
+ const safety=getSafetySummary(cls), topics=getTopicSummary(cls);
  const lackTopics=topics.filter(t=>t.lack>0);
+ const cr=gd.creative;
+ const crSubj=gd.subjects.find(s=>s.name==="창체");
+ const target1=crSubj?+crSubj.plan1||0:0, target2=crSubj?+crSubj.plan2||0:0, targetAll=target1+target2;
+ const s1=cr.domains.reduce((a,d)=>a+(+d.sem1||0),0), s2=cr.domains.reduce((a,d)=>a+(+d.sem2||0),0), sAll=s1+s2;
 
- let content="";
- if(mode==="safety7"){
-  content=`<div class="grid4" style="margin-bottom:14px">
-   <div class="kpi ${safety.totalActual>=51?"ok":"err"}">
-    <div class="kpi-label">연간 안전교육 총 배정</div>
-    <div class="kpi-val">${safety.totalActual} / 51차시</div>
-    <div class="kpi-sub">1학기 ${safety.rows.reduce((a,r)=>a+r.sem1,0)} · 2학기 ${safety.rows.reduce((a,r)=>a+r.sem2,0)}</div>
-   </div>
-   <div class="kpi ${safety.rows.every(r=>r.actual>=r.minAllowed)?"ok":"err"}">
-    <div class="kpi-label">7대 영역 허용범위(±20%)</div>
-    <div class="kpi-val">${safety.rows.filter(r=>r.actual>=r.minAllowed).length} / 7영역</div>
-    <div class="kpi-sub">영역별 최소 기준 충족 수</div>
-   </div>
-   <div class="kpi ${safety.rows.every(r=>r.semSpreadOk)?"ok":"warn"}">
-    <div class="kpi-label">1·2학기 분산 실시</div>
-    <div class="kpi-val">${safety.rows.filter(r=>r.semSpreadOk).length} / 7영역</div>
-    <div class="kpi-sub">학기별 최소 횟수 분산 여부</div>
-   </div>
-   <div class="kpi ${safety.drillsOk?"ok":"err"}">
-    <div class="kpi-label">재난대비훈련 (연 2종↑)</div>
-    <div class="kpi-val">${safety.drills.length} / 2종</div>
-    <div class="kpi-sub">${safety.drillsOk?"법정 기준 충족":"재난훈련 추가 필요"}</div>
-   </div>
-  </div>
-
-  <div class="card" style="margin-bottom:14px">
-   <div class="flex-between">
+ let body="";
+ if(mode==="progress"){
+  if(!gd.subjects.some(s=>s.name===progSubject)&&gd.subjects.length)progSubject=gd.subjects[0].name;
+  const subjObj=gd.subjects.find(s=>s.name===progSubject);
+  const rows=(cs.progress||[]).filter(p=>p.subject===progSubject).sort((a,b)=>a.seq-b.seq);
+  body=`<div class="card-title">
     <div class="inline-row">
-     <button type="button" class="btn" id="autoAssignSafety">안전 51차시 부족분 자동 배정</button>
-     <button type="button" class="btn sub" data-goto="6">진도표에서 직접 태그 편집 →</button>
+     <h3 style="margin:0">${classLabel(cls)} (${sem}학기) 교과·창체 진도표</h3>
+     <select id="progSubjSel" style="width:175px;min-height:34px">
+      ${gd.subjects.map(s=>`<option value="${esc(s.name)}" ${s.name===progSubject?"selected":""}>${esc(s.name)} (${sem===1?s.plan1:s.plan2}차시)</option>`).join("")}
+     </select>
+     <span class="small">출판사: <b>${esc(subjObj?subjObj.publisher||"미선택":"")}</b></span>
     </div>
-    ${exportBarHtml("safety")}
+    ${exportBarHtml("progress")}
    </div>
-  </div>
-
-  <h3>학교안전교육 7대 표준안 영역별 현황 (1+2학기 연간 합계)</h3>
-  <div class="tbl-wrap"><table>
-   <thead><tr><th>안전 7대 영역</th><th>법정 기준</th><th>허용(±20%)</th><th>1학기</th><th>2학기</th><th>연간 배정</th><th>학기 분산</th><th>판정</th></tr></thead>
-   <tbody>
-    ${safety.rows.map(r=>`<tr>
-     <td class="left"><b>${esc(r.name)}</b><div class="small">${esc(r.subcats.join(" · "))}</div></td>
-     <td>${r.req}차시</td><td>${r.minAllowed}~${r.maxAllowed}</td>
-     <td>${r.sem1}</td><td>${r.sem2}</td><td><b>${r.actual}차시</b></td>
-     <td><span class="pill ${r.semSpreadOk?"ok":"warn"}">${r.semSpreadOk?"분산충족":"학기확인"}</span></td>
-     <td><span class="pill ${r.ok?"ok":r.actual>=r.minAllowed?"warn":"err"}">${r.ok?"충족":r.actual>=r.minAllowed?"주의":"부족"}</span></td>
-    </tr>`).join("")}
-    <tr class="sum-row">
-     <td>합계</td><td>51차시</td><td>51차시 이상</td>
-     <td>${safety.rows.reduce((a,r)=>a+r.sem1,0)}</td><td>${safety.rows.reduce((a,r)=>a+r.sem2,0)}</td>
-     <td>${safety.totalActual}차시</td><td>-</td><td>${safety.totalOk?"법정충족":"점검필요"}</td>
-    </tr>
-   </tbody>
-  </table></div>
-
-  <div class="card" style="margin-top:14px">
-   <h3 style="margin-top:0">재난대비훈련 실시 계획 (매 학년도 서로 다른 유형 2종 이상 필수)</h3>
-   <div class="inline-row" style="margin-bottom:8px">
-    <input id="newDrill" placeholder="예: 태풍·풍수해 대피 훈련 (9월)" style="flex:1;min-width:220px">
-    <button type="button" class="btn sm" id="addDrillBtn">훈련 추가</button>
+   <div class="tbl-wrap" style="max-height:460px;overflow:auto"><table>
+    <thead><tr><th style="width:62px">차시</th><th style="width:105px">수업일</th><th style="width:90px">단원</th><th>학습 내용</th><th style="width:260px">안전(7대) · 범교과 태그</th></tr></thead>
+    <tbody>
+     ${rows.map(p=>{
+      const sDom=SAFETY_7_DOMAINS.find(d=>d.id===p.safetyId);
+      return `<tr class="${p.excess?"excess":""}">
+       <td>${p.seq}${p.excess?"(초과)":""}</td>
+       <td>${p.excess?"-":lessonDateStr(cls,sem,p.subject,p.seq)}</td>
+       <td><input data-prog-unit="${p.id}" value="${esc(p.unit||"")}"></td>
+       <td class="left"><input data-prog-title="${p.id}" value="${esc(p.title||"")}" style="text-align:left"></td>
+       <td class="left">
+        ${sDom?`<span class="tag safety">안전:${esc(sDom.name)}</span>`:""}
+        ${(p.tags||[]).map(t=>`<span class="tag">${esc(t)}</span>`).join("")}
+        <button type="button" class="btn sm sub" data-edit-tags="${p.id}" style="margin-left:4px">태그 편집</button>
+       </td>
+      </tr>`;
+     }).join("")||'<tr><td colspan="5">배정된 차시가 없습니다.</td></tr>'}
+    </tbody>
+   </table></div>`;
+ }else if(mode==="creative"){
+  const match=(sAll===targetAll);
+  body=`<div class="notice ${match?"ok":"warn"}">
+    ${match?`✔ 창체 3영역 합계(${sAll}시간)가 ${gd.grade}학년 창체 배당 시수(${targetAll}시간)와 일치합니다.`
+     :`⚠ 창체 3영역 합계(${sAll}시간) ≠ 창체 배당 시수(${targetAll}시간: 1학기 ${target1} / 2학기 ${target2})`}
    </div>
-   <div class="inline-row">
-    ${safety.drills.map((d,i)=>`<span class="tag safety">${esc(d)} <button type="button" data-del-drill="${i}">×</button></span>`).join("")||'<span class="small">등록된 훈련이 없습니다.</span>'}
-   </div>
-  </div>
-
-  <h3>안전교육 7대 표준안 세부 배정 목록 (클릭 시 해제 가능)</h3>
-  <div class="tbl-wrap" style="max-height:360px;overflow:auto"><table>
-   <thead><tr><th>영역</th><th>중분류</th><th>학기</th><th>일시</th><th>교과</th><th>학습내용</th><th>해제</th></tr></thead>
-   <tbody>
-    ${safety.rows.flatMap(r=>[...r.items1.map(p=>({...p,sem:1,r})),...r.items2.map(p=>({...p,sem:2,r}))]).map(x=>`<tr>
-     <td><b>${esc(x.r.name)}</b></td><td>${esc(x.safetySub||x.r.subcats[0])}</td><td>${x.sem}학기</td>
-     <td>${lessonKoreanWhen(cls,x.sem,x.subject,x.seq)}</td><td>${esc(x.subject)}</td>
-     <td class="left">${esc(x.title)}</td>
-     <td><button type="button" class="btn sm sub" data-unassign-safety="${x.sem}:${x.id}">해제</button></td>
-    </tr>`).join("")||'<tr><td colspan="7">배정된 안전교육 차시가 없습니다.</td></tr>'}
-   </tbody>
-  </table></div>`;
- }else{
-  content=`<div class="card" style="margin-bottom:14px">
-   <div class="flex-between">
-    <div class="inline-row">
-     <button type="button" class="btn" id="autoAssignTopicsBtn">범교과 부족 시수 자동 배정</button>
-     <button type="button" class="btn sub" id="loadAllPresetsBtn">표준 15개 주제 일괄 탑재</button>
+   <div class="card-title"><h3>창의적 체험활동 3영역 배당</h3>${exportBarHtml("creative")}</div>
+   <div class="tbl-wrap"><table>
+    <thead><tr><th>영역</th><th>1학기 시수</th><th>2학기 시수</th><th>연간 총계</th><th>주요 활동 내용</th></tr></thead>
+    <tbody>
+     ${cr.domains.map((d,idx)=>`<tr>
+      <td><b>${esc(d.name)}</b></td>
+      <td><input data-cr-dom="${idx}:sem1" type="number" min="0" value="${d.sem1}"></td>
+      <td><input data-cr-dom="${idx}:sem2" type="number" min="0" value="${d.sem2}"></td>
+      <td><b>${(+d.sem1||0)+(+d.sem2||0)}시간</b></td>
+      <td class="left"><input data-cr-dom="${idx}:detail" value="${esc(d.detail||"")}" style="text-align:left"></td>
+     </tr>`).join("")}
+     <tr class="sum-row"><td>합계 (목표 ${target1}/${target2}/${targetAll})</td><td>${s1}</td><td>${s2}</td><td>${sAll}시간</td><td>-</td></tr>
+    </tbody>
+   </table></div>
+   <div class="card" style="margin-top:14px">
+    <h3 style="margin-top:0">창체 연간 운영 계획 (예시 칩 클릭으로 간편 추가)</h3>
+    <div style="margin-bottom:8px">
+     ${CREATIVE_DOMAINS.map(cd=>`<div style="margin-bottom:4px"><b class="small">${cd.name}:</b>
+      ${cd.samples.map(sm=>`<button type="button" class="btn sm sub" style="margin:2px" data-cr-sample="${cd.id}|${esc(sm)}">+ ${esc(sm)}</button>`).join("")}
+     </div>`).join("")}
     </div>
-    ${exportBarHtml("topics")}
-   </div>
-  </div>
-  ${lackTopics.length
-   ?`<div class="notice warn">⚠ 부족한 범교과·의무교육 ${lackTopics.length}건: ${lackTopics.map(t=>`${t.name}(-${t.lack})`).join(", ")}</div>`
-   :`<div class="notice ok">✔ 등록된 ${topics.length}개 범교과·법정의무교육 시수를 모두 충족했습니다!</div>`}
-
-  <div class="tbl-wrap"><table>
-   <thead><tr><th>구분</th><th>범교과·의무교육 주제</th><th>요구 시수</th><th>1학기</th><th>2학기</th><th>연간 합계</th><th>상태</th><th>찾는 낱말</th><th>삭제</th></tr></thead>
-   <tbody>
-    ${topics.map((t,idx)=>`<tr>
-     <td><span class="pill info">${esc(t.cat||"범교과")}</span></td>
-     <td class="left"><b>${esc(t.name)}</b></td>
-     <td><input data-topic-req="${idx}" type="number" min="0" value="${t.req}"></td>
-     <td>${t.sem1}</td><td>${t.sem2}</td><td><b>${t.actual}</b></td>
-     <td><span class="pill ${t.lack===0?"ok":"err"}">${t.lack===0?"충족":t.lack+"시간 부족"}</span></td>
-     <td class="left"><input data-topic-kw="${idx}" value="${esc(t.kw||"")}" style="text-align:left"></td>
-     <td><button type="button" class="btn sm sub" data-del-topic="${idx}">삭제</button></td>
-    </tr>`).join("")}
-   </tbody>
-  </table></div>
-
-  <div class="inline-row" style="margin:12px 0">
-   <input id="newTopicName" placeholder="새 주제명 (예: 도박예방교육)" style="width:210px">
-   <select id="newTopicCat" style="width:130px"><option>10대 범교과</option><option>법정의무</option><option>필수권장</option><option>학교특색</option></select>
-   <input id="newTopicReq" type="number" min="1" value="2" style="width:85px">
-   <input id="newTopicKw" placeholder="찾는 낱말(쉼표 구분)" style="flex:1;min-width:160px">
-   <button type="button" class="btn sm" id="addTopicBtn">주제 추가</button>
-  </div>
-
-  <h3>범교과별 배정 차시 모아보기</h3>
-  ${topics.map(t=>{
-   const all=[...t.items1.map(p=>({...p,sem:1})),...t.items2.map(p=>({...p,sem:2}))];
-   return `<details style="margin:6px 0;border:1px solid var(--line);border-radius:10px;padding:8px 12px;background:var(--paper2)">
-    <summary><b>${esc(t.name)}</b> — 요구 ${t.req}시간 / 배정 ${t.actual}시간 (${t.lack===0?"충족":t.lack+"시간 부족"})</summary>
-    <div class="tbl-wrap" style="margin-top:8px"><table>
-     <thead><tr><th>학기</th><th>일시</th><th>교과</th><th>차시</th><th>학습내용</th><th>해제</th></tr></thead>
-     <tbody>${all.map(p=>`<tr><td>${p.sem}학기</td><td>${lessonKoreanWhen(cls,p.sem,p.subject,p.seq)}</td><td>${esc(p.subject)}</td><td>${p.seq}</td>
-      <td class="left">${esc(p.title)}</td><td><button type="button" class="btn sm sub" data-unassign-topic="${p.sem}:${p.id}:${esc(t.name)}">해제</button></td></tr>`).join("")||'<tr><td colspan="6">배정 차시 없음</td></tr>'}</tbody>
+    <div class="inline-row" style="margin-bottom:8px">
+     <select id="crSem" style="width:90px"><option value="1">1학기</option><option value="2">2학기</option></select>
+     <input id="crMonth" placeholder="월(4월)" style="width:85px">
+     <select id="crDom" style="width:135px">${CREATIVE_DOMAINS.map(d=>`<option value="${d.id}">${d.name}</option>`).join("")}</select>
+     <input id="crTitle" placeholder="세부 활동명" style="flex:1;min-width:150px">
+     <input id="crHours" type="number" min="1" max="40" value="2" style="width:75px">
+     <input id="crNote" placeholder="비고" style="width:100px">
+     <button type="button" class="btn sm" id="addCrActBtn">추가</button>
+    </div>
+    <div class="tbl-wrap"><table>
+     <thead><tr><th>학기</th><th>월</th><th>영역</th><th>활동 내용</th><th>시수</th><th>비고</th><th>삭제</th></tr></thead>
+     <tbody>
+      ${(cr.activities||[]).map((a,idx)=>{
+       const dObj=CREATIVE_DOMAINS.find(x=>x.id===a.domain);
+       return `<tr><td>${a.sem}학기</td><td>${esc(a.month)}</td><td>${esc(dObj?dObj.name:a.domain)}</td>
+        <td class="left">${esc(a.title)}</td><td><b>${a.hours}</b></td><td>${esc(a.note||"")}</td>
+        <td><button type="button" class="btn sm sub" data-del-cract="${idx}">삭제</button></td></tr>`;
+      }).join("")||'<tr><td colspan="7">활동을 추가하세요.</td></tr>'}
+     </tbody>
     </table></div>
-   </details>`;
-  }).join("")}`;
+   </div>`;
+ }else if(mode==="safety"){
+  body=`<div class="grid4" style="margin-bottom:14px">
+    <div class="kpi ${safety.totalActual>=51?"ok":"err"}"><div class="kpi-label">연간 안전교육 총 배정</div><div class="kpi-val">${safety.totalActual} / 51차시</div><div class="kpi-sub">1학기 ${safety.rows.reduce((a,r)=>a+r.sem1,0)} · 2학기 ${safety.rows.reduce((a,r)=>a+r.sem2,0)}</div></div>
+    <div class="kpi ${safety.rows.every(r=>r.actual>=r.minAllowed)?"ok":"err"}"><div class="kpi-label">7대 영역 허용(±20%)</div><div class="kpi-val">${safety.rows.filter(r=>r.actual>=r.minAllowed).length} / 7영역</div><div class="kpi-sub">최소 기준 충족</div></div>
+    <div class="kpi ${safety.rows.every(r=>r.semSpreadOk)?"ok":"warn"}"><div class="kpi-label">1·2학기 분산 실시</div><div class="kpi-val">${safety.rows.filter(r=>r.semSpreadOk).length} / 7영역</div><div class="kpi-sub">학기별 분산 여부</div></div>
+    <div class="kpi ${safety.drillsOk?"ok":"err"}"><div class="kpi-label">재난대비훈련(2종↑)</div><div class="kpi-val">${safety.drills.length} / 2종</div><div class="kpi-sub">${safety.drillsOk?"충족":"추가 필요"}</div></div>
+   </div>
+   <div class="card" style="margin-bottom:14px">
+    <div class="flex-between">
+     <button type="button" class="btn" id="autoAssignSafety">안전 51차시 부족분 자동 배정</button>
+     ${exportBarHtml("safety")}
+    </div>
+   </div>
+   <div class="tbl-wrap"><table>
+    <thead><tr><th>7대 안전 영역</th><th>기준</th><th>허용(±20%)</th><th>1학기</th><th>2학기</th><th>연간</th><th>분산</th><th>상태</th></tr></thead>
+    <tbody>
+     ${safety.rows.map(r=>`<tr><td class="left"><b>${esc(r.name)}</b></td><td>${r.req}</td><td>${r.minAllowed}~${r.maxAllowed}</td><td>${r.sem1}</td><td>${r.sem2}</td><td><b>${r.actual}</b></td>
+      <td><span class="pill ${r.semSpreadOk?"ok":"warn"}">${r.semSpreadOk?"충족":"확인"}</span></td>
+      <td><span class="pill ${r.ok?"ok":r.actual>=r.minAllowed?"warn":"err"}">${r.ok?"충족":r.actual>=r.minAllowed?"확인":"부족"}</span></td></tr>`).join("")}
+     <tr class="sum-row"><td>합계</td><td>51</td><td>51↑</td><td>${safety.rows.reduce((a,r)=>a+r.sem1,0)}</td><td>${safety.rows.reduce((a,r)=>a+r.sem2,0)}</td><td>${safety.totalActual}</td><td>-</td><td>${safety.totalOk?"충족":"확인"}</td></tr>
+    </tbody>
+   </table></div>
+   <div class="card" style="margin-top:14px">
+    <h3 style="margin-top:0">재난대비훈련 (매 학년도 2종 이상 필수)</h3>
+    <div class="inline-row" style="margin-bottom:8px">
+     <input id="newDrill" placeholder="예: 태풍·풍수해 대피 훈련 (9월)" style="flex:1">
+     <button type="button" class="btn sm" id="addDrillBtn">훈련 추가</button>
+    </div>
+    <div class="inline-row">${safety.drills.map((d,i)=>`<span class="tag safety">${esc(d)} <button type="button" data-del-drill="${i}">×</button></span>`).join("")||'<span class="small">없음</span>'}</div>
+   </div>`;
+ }else{
+  const proj=gd.projects.find(p=>p.id===curProjectId)||gd.projects[0]||null;
+  const allSemP=[...(curClassSem(cls,1).progress||[]),...(curClassSem(cls,2).progress||[])];
+  body=`<div class="card" style="margin-bottom:14px">
+    <div class="flex-between">
+     <div class="inline-row">
+      <button type="button" class="btn" id="autoAssignTopicsBtn">범교과 부족 시수 자동 배정</button>
+      <button type="button" class="btn sub" id="loadAllPresetsBtn">표준 15종 주제 탑재</button>
+     </div>
+     ${exportBarHtml("topics")}
+    </div>
+   </div>
+   <div class="tbl-wrap"><table>
+    <thead><tr><th>구분</th><th>범교과·의무교육 주제</th><th>요구</th><th>1학기</th><th>2학기</th><th>연간</th><th>상태</th><th>찾는 낱말</th><th>삭제</th></tr></thead>
+    <tbody>
+     ${topics.map((t,idx)=>`<tr><td><span class="pill info">${esc(t.cat||"범교과")}</span></td><td class="left"><b>${esc(t.name)}</b></td>
+      <td><input data-topic-req="${idx}" type="number" min="0" value="${t.req}"></td><td>${t.sem1}</td><td>${t.sem2}</td><td><b>${t.actual}</b></td>
+      <td><span class="pill ${t.lack===0?"ok":"err"}">${t.lack===0?"충족":t.lack+"부족"}</span></td>
+      <td class="left"><input data-topic-kw="${idx}" value="${esc(t.kw||"")}" style="text-align:left"></td>
+      <td><button type="button" class="btn sm sub" data-del-topic="${idx}">삭제</button></td></tr>`).join("")}
+    </tbody>
+   </table></div>
+   <div class="inline-row" style="margin:10px 0 18px">
+    <input id="newTopicName" placeholder="새 주제명" style="width:190px">
+    <select id="newTopicCat" style="width:125px"><option>10대 범교과</option><option>법정의무</option><option>필수권장</option><option>학교특색</option></select>
+    <input id="newTopicReq" type="number" min="1" value="2" style="width:75px">
+    <input id="newTopicKw" placeholder="찾는 낱말(쉼표 구분)" style="flex:1">
+    <button type="button" class="btn sm" id="addTopicBtn">주제 추가</button>
+   </div>
+   <div class="card">
+    <div class="card-title"><h3>교육과정 재구성 · 프로젝트 학습</h3>${exportBarHtml("projects")}</div>
+    <div class="inline-row" style="margin-bottom:8px">
+     <input id="newProjTitle" placeholder="새 프로젝트 주제" style="flex:1;min-width:180px">
+     <select id="newProjTarget" style="width:100px"><option value="30">30차시</option><option value="60">60차시</option><option value="16">16차시</option></select>
+     <input id="newProjComp" placeholder="핵심역량" style="width:140px">
+     <button type="button" class="btn sm" id="addProjBtn">추가</button>
+    </div>
+    ${gd.projects.length?`<div class="inline-row" style="margin-bottom:8px">
+     <select id="selProjId" style="width:340px">${gd.projects.map(p=>`<option value="${p.id}" ${proj&&p.id===proj.id?"selected":""}>${esc(p.title)} (${p.ids.length}/${p.target}차시)</option>`).join("")}</select>
+     <input id="projKwInp" placeholder="추천 낱말(예: 환경, 안전)" style="width:180px">
+     <button type="button" class="btn sm navy" id="projAutoPickBtn">차시 자동 묶기</button>
+     ${proj?`<button type="button" class="btn sm danger" id="delProjBtn">삭제</button>`:""}
+    </div>`:""}
+    ${proj?`<div class="log" style="max-height:160px">${proj.ids.map(id=>{const p=allSemP.find(x=>x.id===id);return p?`<div class="flex-between" style="padding:3px 0;border-bottom:1px solid var(--line)"><span><b>${esc(p.subject)} ${p.seq}차시</b> — ${esc(p.title)}</span><button type="button" class="btn sm sub" data-proj-rem="${id}">빼기</button></div>`:"";}).join("")||"묶인 차시 없음"}</div>`:""}
+   </div>`;
  }
 
  return `<div class="page-head">
   <div>
-   <h2><span class="step-no">6.</span> ${cls.grade}학년 학교안전교육(51차시) · 범교과 학습주제</h2>
-   <p class="hint">학교안전교육 7대 표준안(51차시 + 재난훈련 2종)과 범교과 10대·법정의무교육 시수를 자동·수동으로 완벽하게 관리합니다.</p>
+   <h2><span class="step-no">5단계.</span> ${gd.grade}학년 교과 진도 · 창체(3영역) · 안전(51) · 범교과 · 프로젝트</h2>
+   <p class="hint">Ⅳ장 교육과정 운영에 들어가는 진도표, 창의적 체험활동, 안전교육 7대 표준안, 범교과·프로젝트를 편성합니다.</p>
   </div>
-  <div class="page-tools">${exportBarHtml(mode==="safety7"?"safety":"topics")}</div>
  </div>
  <div class="subtabs">
-  <button type="button" class="${mode==="safety7"?"on":""}" data-subtab="safety:safety7">학교안전교육 7대 표준안 (${safety.totalActual}/51차시)</button>
-  <button type="button" class="${mode==="topics"?"on":""}" data-subtab="safety:topics">범교과 10대·의무교육 (${topics.length-lackTopics.length}/${topics.length} 충족)</button>
+  <button type="button" class="${mode==="progress"?"on":""}" data-subtab="operation:progress">1. 교과·창체 진도표</button>
+  <button type="button" class="${mode==="creative"?"on":""}" data-subtab="operation:creative">2. 창체 3영역 (${sAll}/${targetAll})</button>
+  <button type="button" class="${mode==="safety"?"on":""}" data-subtab="operation:safety">3. 안전교육 7대 (${safety.totalActual}/51)</button>
+  <button type="button" class="${mode==="topics"?"on":""}" data-subtab="operation:topics">4. 범교과 (${topics.length-lackTopics.length}/${topics.length}) · 프로젝트</button>
  </div>
- ${content}`;
+ ${body}
+ ${stepFooterHtml(4)}`;
 }
 
-/* ---------- 탭 6: 진도표 · 교과서 출판사 · 프로젝트 학습 ---------- */
-function renderProgressTab(){
- const cls=curClass(), gd=curGradeObj(), sem=curSem(), cs=curClassSem(cls,sem);
- if(!gd.subjects.some(s=>s.name===progSubject)&&gd.subjects.length)progSubject=gd.subjects[0].name;
- const subjObj=gd.subjects.find(s=>s.name===progSubject);
- const rows=(cs.progress||[]).filter(p=>p.subject===progSubject).sort((a,b)=>a.seq-b.seq);
- const proj=gd.projects.find(p=>p.id===curProjectId)||gd.projects[0]||null;
- const allSemP=[...(curClassSem(cls,1).progress||[]),...(curClassSem(cls,2).progress||[])];
-
+/* ---------- 6단계: 학년 경영(Ⅰ~Ⅱ장) · 역량기반 과정중심 평가(Ⅴ장) ---------- */
+function renderManageTab(){
+ const g=curGradeStr(), gd=curGradeObj(), doc=gd.curriculumDoc, gClasses=classesOfGrade(g);
  return `<div class="page-head">
   <div>
-   <h2><span class="step-no">7.</span> ${classLabel(cls)} (${sem}학기) 진도표 · 교과서 출판사 · 프로젝트</h2>
-   <p class="hint">과목별 교과서 출판사를 설정하고, 각 차시의 학습내용과 안전·범교과 태그를 직접 수정할 수 있습니다.</p>
+   <h2><span class="step-no">6단계.</span> ${g}학년 경영(Ⅰ~Ⅱ장) · 역량기반 과정중심 평가(Ⅴ장)</h2>
+   <p class="hint">학년 실태분석, 교육목표·경영중점·특색, 학급 경영 조직표, 과정중심 수행평가 계획을 마무리합니다.</p>
   </div>
-  <div class="page-tools">${exportBarHtml("progress")}</div>
+  <div class="page-tools">
+   <button type="button" class="btn sub sm" data-preview="curriculum">Ⅰ~Ⅴ장 완성 미리보기</button>
+  </div>
  </div>
 
- <div class="card" style="margin-bottom:16px">
-  <div class="card-title"><h3 style="margin:0">${gd.grade}학년 교과서 출판사 설정 (학년 공통)</h3>
-   <span class="small">미선택 과목: ${gd.subjects.filter(s=>!s.publisher).length}개</span>
+ <div class="grid2">
+  <div class="card">
+   <h3 style="margin-top:0">Ⅰ-2. 학년 실태 분석</h3>
+   ${(doc.analysis||[]).map((a,i)=>`<div style="background:#fff;border:1px solid var(--line);border-radius:9px;padding:10px;margin-bottom:8px">
+    <div class="flex-between"><b>${esc(a.cat)}</b><button type="button" class="btn sm sub" data-del-ana="${i}">삭제</button></div>
+    <label>실태</label><input data-ana="${i}:status" value="${esc(a.status)}">
+    <label>시사점 및 교육과정 반영</label><input data-ana="${i}:implication" value="${esc(a.implication)}">
+   </div>`).join("")}
+   <div class="inline-row">
+    <input id="newAnaCat" placeholder="구분(교사 실태)" style="width:120px">
+    <input id="newAnaSt" placeholder="실태 요약" style="flex:1">
+    <button type="button" class="btn sm" id="addAnaBtn">추가</button>
+   </div>
   </div>
-  <div class="grid4">
-   ${gd.subjects.map((s,idx)=>`<div style="background:#fff;border:1px solid var(--line);border-radius:9px;padding:8px 10px">
-    <div style="font-weight:800;font-size:13.5px;margin-bottom:4px">${esc(s.name)} <span class="small">(${s.group})</span></div>
-    <select data-pub-idx="${idx}" style="min-height:33px;padding:4px 8px">
-     <option value="">미선택</option>
-     ${PUBLISHER_OPTIONS.map(o=>`<option value="${esc(o)}" ${s.publisher===o?"selected":""}>${esc(o)}</option>`).join("")}
-    </select>
+
+  <div class="card">
+   <h3 style="margin-top:0">Ⅱ-1~3. 학년 교육목표 · 경영 중점 · 특색</h3>
+   ${[0,1,2].map(i=>`<label>학년 교육목표 ${i+1}</label><input data-goal="${i}" value="${esc((doc.goals||[])[i]||"")}">`).join("")}
+   <label>학년 교육 특색 (⊙)</label>
+   <input id="specialFeatureInp" value="${esc(doc.specialFeature||"")}">
+   <h3>학년 경영 중점</h3>
+   ${(doc.priorities||[]).map((p,i)=>`<div class="inline-row" style="margin-bottom:6px">
+    <input data-prio="${i}:area" value="${esc(p.area)}" style="width:105px" placeholder="영역">
+    <input data-prio="${i}:focus" value="${esc(p.focus)}" style="flex:1" placeholder="경영 중점">
+    <input data-prio="${i}:action" value="${esc(p.action)}" style="flex:1" placeholder="실천 내용">
    </div>`).join("")}
   </div>
  </div>
 
- <div class="card-title">
-  <div class="inline-row">
-   <h3 style="margin:0">교과별 연간 진도표</h3>
-   <select id="progSubjSel" style="width:170px;min-height:34px">
-    ${gd.subjects.map(s=>`<option value="${esc(s.name)}" ${s.name===progSubject?"selected":""}>${esc(s.name)} (${sem===1?s.plan1:s.plan2}차시)</option>`).join("")}
-   </select>
-   <span class="small">출판사: <b>${esc(subjObj?subjObj.publisher||"미선택":"")}</b></span>
-  </div>
+ <div class="card" style="margin-top:16px">
+  <h3 style="margin-top:0">Ⅱ-4. ${g}학년 학급 경영 조직표</h3>
+  <div class="tbl-wrap"><table>
+   <thead><tr><th>반</th><th>담임</th><th>연구교과</th><th>학급 특색</th><th>학교업무</th><th>학년업무</th><th>동아리</th></tr></thead>
+   <tbody>
+    ${gClasses.map(c=>`<tr>
+     <td><b>${c.grade}-${c.classNo}</b></td>
+     <td><input data-cls-f="${c.id}:teacher" value="${esc(c.teacher||"")}"></td>
+     <td><input data-cls-f="${c.id}:researchSubject" value="${esc(c.researchSubject||"")}"></td>
+     <td><input data-cls-f="${c.id}:classFeature" value="${esc(c.classFeature||"")}" style="text-align:left"></td>
+     <td><input data-cls-f="${c.id}:schoolDuty" value="${esc(c.schoolDuty||"")}"></td>
+     <td><input data-cls-f="${c.id}:gradeDuty" value="${esc(c.gradeDuty||"")}"></td>
+     <td><input data-cls-f="${c.id}:clubName" value="${esc(c.clubName||"")}"></td>
+    </tr>`).join("")}
+   </tbody>
+  </table></div>
  </div>
- <div class="tbl-wrap" style="max-height:420px;overflow:auto"><table>
-  <thead><tr><th style="width:62px">차시</th><th style="width:105px">수업일</th><th style="width:90px">단원</th><th>학습 내용</th><th style="width:260px">안전(7대) · 범교과 태그 (수동 편집)</th></tr></thead>
+
+ <div class="card" style="margin-top:16px">
+  <h3 style="margin-top:0">Ⅴ. 역량기반 과정중심 수행평가 계획</h3>
+  <div class="inline-row" style="margin-bottom:8px">
+   <select id="evSubj" style="width:100px">${gd.subjects.filter(s=>s.name!=="창체").map(s=>`<option>${esc(s.name)}</option>`).join("")}</select>
+   <select id="evSem" style="width:85px"><option>1학기</option><option>2학기</option></select>
+   <input id="evStd" placeholder="핵심 성취기준·평가요소" style="flex:1">
+   <input id="evMethod" placeholder="평가방법" style="width:120px">
+   <button type="button" class="btn sm" id="addEvalPlanBtn">추가</button>
+  </div>
+  <div class="tbl-wrap"><table>
+   <thead><tr><th>교과</th><th>학기</th><th>성취기준·평가요소</th><th>평가방법</th><th>시기</th><th>삭제</th></tr></thead>
+   <tbody>
+    ${(doc.evaluations||[]).map((e,i)=>`<tr><td><b>${esc(e.subject)}</b></td><td>${esc(e.sem)}</td>
+     <td class="left">${esc(e.standard)}</td><td>${esc(e.method)}</td><td>${esc(e.timing||"수시")}</td>
+     <td><button type="button" class="btn sm sub" data-del-evplan="${i}">삭제</button></td></tr>`).join("")||'<tr><td colspan="6">없음</td></tr>'}
+   </tbody>
+  </table></div>
+ </div>
+
+ ${stepFooterHtml(5)}`;
+}
+
+/* ---------- 7단계: 최종 오류점검 (1~6단계 완료 후 전교·학년 일괄 검수) ---------- */
+function renderCheckTab(){
+ const ev=evaluateSchool();
+ const curEv=ev.byGrade.find(g=>g.grade===curGradeStr())||ev.byGrade[0];
+ const errCls=ev.totalErrors?"err":ev.totalWarns?"warn":"ok";
+
+ return `<div class="page-head">
+  <div>
+   <h2><span class="step-no">7단계.</span> 최종 오류점검 (검수)</h2>
+   <p class="hint">1~6단계에서 입력한 전교(1~6학년 · ${ev.totalClasses}학급) 교육과정의 법정 시수·±20%·자율시간·창체·안전 51차시·범교과·전담 충돌을 최종 점검합니다.</p>
+  </div>
+  <div class="page-tools">${exportBarHtml("eval")}</div>
+ </div>
+
+ <div class="grid4" style="margin-bottom:16px">
+  <div class="kpi ${errCls}"><div class="kpi-label">전교 편성 오류</div><div class="kpi-val">${ev.totalErrors===0?"이상 없음":`오류 ${ev.totalErrors}건`}</div><div class="kpi-sub">이상 없는 학년 ${ev.cleanGrades}/6 · 확인 ${ev.totalWarns}건</div></div>
+  <div class="kpi ${ev.conflicts.length?"err":"ok"}"><div class="kpi-label">전담·특별실 충돌</div><div class="kpi-val">${ev.conflicts.length}건</div><div class="kpi-sub">전담 ${S.teachers.length}명 · 특별실 ${S.rooms.length}곳</div></div>
+  <div class="kpi ${ev.byGrade.every(g=>g.safety.totalOk)?"ok":"warn"}"><div class="kpi-label">안전 51차시 충족</div><div class="kpi-val">${ev.byGrade.filter(g=>g.safety.totalOk).length} / 6학년</div><div class="kpi-sub">7대 표준안 + 재난훈련 2종</div></div>
+  <div class="kpi"><div class="kpi-label">선택 학년 (${curEv.grade}학년)</div><div class="kpi-val">${curEv.planSum}시간 <span class="pill ${curEv.statusClass}">${curEv.statusText}</span></div><div class="kpi-sub">${curEv.classCount}학급 · 안전 ${curEv.safety.totalActual}/51</div></div>
+ </div>
+
+ ${ev.conflicts.length?`<div class="notice">⚠ 전교 전담·특별실 충돌 ${ev.conflicts.length}건: ${esc(ev.conflicts.slice(0,5).join(" / "))}</div>`
+  :`<div class="notice ok">✔ 전교 전담교사·특별실 시간표 충돌이 0건입니다.</div>`}
+
+ <h3>전교 1~6학년 최종 점검표 (학년 클릭 시 아래 상세 점검 표시)</h3>
+ <div class="tbl-wrap" style="margin-bottom:16px"><table>
+  <thead><tr><th>학년</th><th>학급</th><th>연간시수</th><th>2022시수</th><th>자율시간</th><th>창체3영역</th><th>안전(51)</th><th>범교과</th><th>시간표·전담</th><th>최종상태</th></tr></thead>
   <tbody>
-   ${rows.map(p=>{
-    const sDom=SAFETY_7_DOMAINS.find(d=>d.id===p.safetyId);
-    return `<tr class="${p.excess?"excess":""}">
-     <td>${p.seq}${p.excess?"(초과)":""}</td>
-     <td>${p.excess?"-":lessonDateStr(cls,sem,p.subject,p.seq)}</td>
-     <td><input data-prog-unit="${p.id}" value="${esc(p.unit||"")}"></td>
-     <td class="left"><input data-prog-title="${p.id}" value="${esc(p.title||"")}" style="text-align:left"></td>
-     <td class="left">
-      ${sDom?`<span class="tag safety">안전:${esc(sDom.name)}</span>`:""}
-      ${(p.tags||[]).map(t=>`<span class="tag">${esc(t)}</span>`).join("")}
-      <button type="button" class="btn sm sub" data-edit-tags="${p.id}" style="margin-left:4px">태그 편집</button>
-     </td>
+   ${ev.byGrade.map(g=>{
+    const pick=id=>g.items.find(x=>x.id===id);
+    const pill=it=>`<span class="pill ${it.state}">${it.state==="ok"?"충족":it.state==="warn"?"확인":"오류"}</span>`;
+    const isOn=g.grade===curGradeStr();
+    return `<tr style="${isOn?"background:#edf3fb":""}">
+     <td><button type="button" class="btn sm ${isOn?"navy":"sub"}" data-switch-grade="${g.grade}">${g.grade}학년</button></td>
+     <td>${g.classCount}반</td><td><b>${g.planSum}</b></td>
+     <td>${pill(pick("hours"))}</td><td>${pill(pick("autonomy"))}</td><td>${pill(pick("creative"))}</td>
+     <td><b>${g.safety.totalActual}/51</b></td><td>${pill(pick("topics"))}</td><td>${pill(pick("timetable"))}</td>
+     <td><span class="pill ${g.statusClass}">${g.statusText}</span></td>
     </tr>`;
-   }).join("")||'<tr><td colspan="5">이 학기에 배정된 차시가 없습니다.</td></tr>'}
+   }).join("")}
   </tbody>
  </table></div>
 
- <div class="card" style="margin-top:18px">
-  <div class="card-title">
-   <h3>교육과정 재구성 · 프로젝트 학습 (복수 프로젝트 전체 출력 지원)</h3>
-   ${exportBarHtml("projects")}
-  </div>
-  <div class="inline-row" style="margin-bottom:10px">
-   <input id="newProjTitle" placeholder="새 프로젝트 주제" style="flex:1;min-width:200px">
-   <select id="newProjTarget" style="width:105px"><option value="30">30차시</option><option value="60">60차시</option><option value="16">16차시</option></select>
-   <input id="newProjComp" placeholder="핵심역량" style="width:150px">
-   <button type="button" class="btn sm" id="addProjBtn">프로젝트 추가</button>
-  </div>
-  ${gd.projects.length?`<div class="inline-row" style="margin-bottom:10px">
-   <select id="selProjId" style="width:360px">
-    ${gd.projects.map(p=>`<option value="${p.id}" ${proj&&p.id===proj.id?"selected":""}>${esc(p.title)} (${p.ids.length}/${p.target}차시)</option>`).join("")}
-   </select>
-   <input id="projKwInp" placeholder="추천 낱말 (예: 환경, 안전)" style="width:190px">
-   <button type="button" class="btn sm navy" id="projAutoPickBtn">낱말로 차시 자동 묶기</button>
-   ${proj?`<button type="button" class="btn sm danger" id="delProjBtn">선택 프로젝트 삭제</button>`:""}
-  </div>`:""}
-  ${proj?`<div class="bar ${proj.ids.length>=proj.target?"good":"warn"}" style="margin-bottom:8px"><i style="width:${Math.min(100,Math.round(proj.ids.length/proj.target*100))}%"></i></div>
-   <div class="small" style="margin-bottom:8px"><b>${esc(proj.title)}</b> — ${proj.ids.length}/${proj.target}차시 묶임 · 핵심역량: ${esc(proj.competency||"미입력")}</div>
-   <div class="log" style="max-height:170px">
-    ${proj.ids.map(id=>{const p=allSemP.find(x=>x.id===id);return p?`<div class="flex-between" style="padding:3px 0;border-bottom:1px solid var(--line)"><span><b>${esc(p.subject)} ${p.seq}차시</b> — ${esc(p.title)}</span><button type="button" class="btn sm sub" data-proj-rem="${id}">빼기</button></div>`:"";}).join("")||"묶인 차시가 없습니다."}
-   </div>`:""}
- </div>`;
+ <div class="card white">
+  <div class="card-title"><h3>${curEv.grade}학년 항목별 상세 점검 (클릭하면 해당 수정 단계로 바로 이동)</h3></div>
+  <ul class="check-list">
+   ${curEv.items.map(it=>`<li data-goto="${it.tab}">
+    <div>
+     <span class="pill ${it.state}">${it.state==="ok"?"충족":it.state==="warn"?"확인":"오류"}</span>
+     <b style="margin-left:6px">${esc(it.name)}</b>
+     <div class="small" style="margin-top:2px">${esc(it.msg)}</div>
+    </div>
+    <span class="small">수정하러 가기 →</span>
+   </li>`).join("")}
+  </ul>
+ </div>
+
+ ${stepFooterHtml(6)}`;
 }
 
-/* ---------- 탭 7: 실제 5장(Ⅰ~Ⅴ) 학년교육과정 자동 생성기 ---------- */
-function renderCurriculumTab(){
- const g=curGradeStr(), gd=curGradeObj(), doc=gd.curriculumDoc, gClasses=classesOfGrade(g);
- const ev=evaluateGrade(g);
- const mode=subTab.curriculum||"overview";
-
- let pane="";
- if(mode==="overview"){
-  pane=`<div class="grid2">
-   <div class="card">
-    <h3 style="margin-top:0">Ⅰ. 학년교육과정의 기저 — 실태 분석</h3>
-    ${(doc.analysis||[]).map((a,i)=>`<div style="background:#fff;border:1px solid var(--line);border-radius:9px;padding:10px;margin-bottom:8px">
-     <div class="flex-between"><b>${esc(a.cat)}</b><button type="button" class="btn sm sub" data-del-ana="${i}">삭제</button></div>
-     <label>실태</label><input data-ana="${i}:status" value="${esc(a.status)}">
-     <label>시사점 및 교육과정 반영</label><input data-ana="${i}:implication" value="${esc(a.implication)}">
-    </div>`).join("")}
-    <div class="inline-row">
-     <input id="newAnaCat" placeholder="구분(예: 교사 실태)" style="width:130px">
-     <input id="newAnaSt" placeholder="실태 요약" style="flex:1">
-     <button type="button" class="btn sm" id="addAnaBtn">추가</button>
-    </div>
-   </div>
-
-   <div class="card">
-    <h3 style="margin-top:0">Ⅱ. 학년 교육목표 & 학년 특색</h3>
-    ${[0,1,2].map(i=>`<label>학년 교육목표 ${i+1}</label>
-     <input data-goal="${i}" value="${esc((doc.goals||[])[i]||"")}">`).join("")}
-    <label>학년 교육 특색 (⊙)</label>
-    <input id="specialFeatureInp" value="${esc(doc.specialFeature||"")}">
-    <h3>학년 경영 중점</h3>
-    ${(doc.priorities||[]).map((p,i)=>`<div class="inline-row" style="margin-bottom:6px">
-     <input data-prio="${i}:area" value="${esc(p.area)}" style="width:110px" placeholder="영역">
-     <input data-prio="${i}:focus" value="${esc(p.focus)}" style="flex:1" placeholder="경영 중점">
-     <input data-prio="${i}:action" value="${esc(p.action)}" style="flex:1" placeholder="실천 내용">
-    </div>`).join("")}
-   </div>
-  </div>
-
-  <div class="card" style="margin-top:16px">
-   <h3 style="margin-top:0">Ⅱ-4. ${g}학년 학급 경영 조직표</h3>
-   <div class="tbl-wrap"><table>
-    <thead><tr><th>반</th><th>담임</th><th>연구교과</th><th>학급 특색</th><th>학교업무</th><th>학년업무</th><th>동아리</th></tr></thead>
-    <tbody>
-     ${gClasses.map(c=>`<tr>
-      <td><b>${c.grade}-${c.classNo}</b></td>
-      <td><input data-cls-f="${c.id}:teacher" value="${esc(c.teacher||"")}"></td>
-      <td><input data-cls-f="${c.id}:researchSubject" value="${esc(c.researchSubject||"")}"></td>
-      <td><input data-cls-f="${c.id}:classFeature" value="${esc(c.classFeature||"")}" style="text-align:left"></td>
-      <td><input data-cls-f="${c.id}:schoolDuty" value="${esc(c.schoolDuty||"")}"></td>
-      <td><input data-cls-f="${c.id}:gradeDuty" value="${esc(c.gradeDuty||"")}"></td>
-      <td><input data-cls-f="${c.id}:clubName" value="${esc(c.clubName||"")}"></td>
-     </tr>`).join("")}
-    </tbody>
-   </table></div>
-  </div>`;
- }else if(mode==="trips"){
-  pane=`<div class="grid2">
-   <div class="card">
-    <h3 style="margin-top:0">Ⅳ-4. 현장체험학습 운영 계획</h3>
-    <div class="inline-row" style="margin-bottom:8px">
-     <input id="ftDate" type="date" style="width:140px">
-     <input id="ftPlace" placeholder="장소" style="width:140px">
-     <input id="ftTheme" placeholder="학습주제" style="flex:1">
-     <input id="ftHours" placeholder="시수(예:6시간)" style="width:100px">
-     <button type="button" class="btn sm" id="addFtBtn">추가</button>
-    </div>
-    <div class="tbl-wrap"><table>
-     <thead><tr><th>날짜</th><th>장소</th><th>학습주제</th><th>시수</th><th>이동</th><th>삭제</th></tr></thead>
-     <tbody>
-      ${(doc.fieldTrips||[]).map((f,i)=>`<tr><td>${esc(f.date)}</td><td>${esc(f.place)}</td><td class="left">${esc(f.theme)}</td>
-       <td>${esc(f.hours)}</td><td>${esc(f.transport||"전세버스")}</td>
-       <td><button type="button" class="btn sm sub" data-del-ft="${i}">삭제</button></td></tr>`).join("")||'<tr><td colspan="6">없음</td></tr>'}
-     </tbody>
-    </table></div>
-   </div>
-
-   <div class="card">
-    <h3 style="margin-top:0">Ⅴ. 역량기반 과정중심 평가 계획</h3>
-    <div class="inline-row" style="margin-bottom:8px">
-     <select id="evSubj" style="width:100px">${gd.subjects.filter(s=>s.name!=="창체").map(s=>`<option>${esc(s.name)}</option>`).join("")}</select>
-     <select id="evSem" style="width:85px"><option>1학기</option><option>2학기</option></select>
-     <input id="evStd" placeholder="핵심 성취기준·평가내용" style="flex:1">
-     <input id="evMethod" placeholder="평가방법" style="width:110px">
-     <button type="button" class="btn sm" id="addEvalPlanBtn">추가</button>
-    </div>
-    <div class="tbl-wrap"><table>
-     <thead><tr><th>교과</th><th>학기</th><th>성취기준·평가요소</th><th>방법</th><th>시기</th><th>삭제</th></tr></thead>
-     <tbody>
-      ${(doc.evaluations||[]).map((e,i)=>`<tr><td><b>${esc(e.subject)}</b></td><td>${esc(e.sem)}</td>
-       <td class="left">${esc(e.standard)}</td><td>${esc(e.method)}</td><td>${esc(e.timing||"수시")}</td>
-       <td><button type="button" class="btn sm sub" data-del-evplan="${i}">삭제</button></td></tr>`).join("")||'<tr><td colspan="6">없음</td></tr>'}
-     </tbody>
-    </table></div>
-   </div>
-  </div>`;
- }else{
-  pane=`<div class="preview-sheet" style="border:1px solid var(--line);border-radius:12px;max-height:620px;overflow:auto">${docCurriculum5ChHtml(g)}</div>`;
- }
-
- return `<div class="page-head">
-  <div>
-   <h2><span class="step-no">8.</span> ${g}학년 교육과정 편성·운영 계획 (Ⅰ~Ⅴ장 자동 제작)</h2>
-   <p class="hint">실제 초등학교 학년교육과정(Ⅰ.기저 · Ⅱ.경영 · Ⅲ.편제/시수 · Ⅳ.운영/창체/안전/범교과 · Ⅴ.과정중심평가)을 원클릭으로 조립·출력합니다. <span class="pill ${ev.statusClass}">${ev.statusText}</span></p>
-  </div>
-  <div class="page-tools">${exportBarHtml("curriculum")}</div>
- </div>
- <div class="subtabs">
-  <button type="button" class="${mode==="overview"?"on":""}" data-subtab="curriculum:overview">Ⅰ~Ⅱ장 기저·목표·경영조직</button>
-  <button type="button" class="${mode==="trips"?"on":""}" data-subtab="curriculum:trips">Ⅳ~Ⅴ장 현장체험·과정중심평가</button>
-  <button type="button" class="${mode==="full"?"on":""}" data-subtab="curriculum:full">완성 문서(Ⅰ~Ⅴ장) 전체 미리보기</button>
- </div>
- ${pane}`;
-}
-
-/* ---------- 탭 8: 원클릭 내보내기 센터(HWPX·XLSX·PDF) & 나이스 대조 ---------- */
+/* ---------- 8단계: 학년교육과정 일괄/선택 제작 · 개별 문서 내보내기 · 나이스 ---------- */
 function renderExportTab(){
  const cls=curClass(), sem=curSem(), cs=curClassSem(cls,sem);
+ const selList=selectedExportGrades;
  return `<div class="page-head">
   <div>
-   <h2><span class="step-no">9.</span> 원클릭 문서 내보내기 (HWPX · 엑셀 · PDF) & 나이스 대조</h2>
-   <p class="hint">모든 학교·학년 교육과정 문서를 한글(HWPX), 엑셀(XLSX), PDF(인쇄) 3가지 형식으로 한 번에 내보낼 수 있습니다.</p>
-  </div>
-  <div class="page-tools">
-   <button type="button" class="btn good" id="exportAllXlsxBtn">전교 통합 엑셀(.xlsx) 한 방에 받기</button>
-   <button type="button" class="btn navy" data-exp-hwpx="curriculum">${curGradeStr()}학년 교육과정(Ⅰ~Ⅴ) HWPX</button>
+   <h2><span class="step-no">8단계.</span> 문서 제작 · 내보내기 (HWPX · 엑셀 · PDF) · 나이스</h2>
+   <p class="hint">전 학년(1~6학년)을 한꺼번에 묶어 제작하거나, 원하는 특정 학년만 골라 <b>실제 학년교육과정(Ⅰ~Ⅴ장)</b> 파일을 바로 만들 수 있습니다.</p>
   </div>
  </div>
 
+ <div class="card" style="margin-bottom:18px;border:2px solid var(--navy);background:#f6f9fe">
+  <div class="card-title">
+   <h3 style="margin:0">학년교육과정 편성·운영 계획 (표지·차례·Ⅰ~Ⅴ장) 선택 / 일괄 제작</h3>
+   <div class="inline-row">
+    <button type="button" class="btn sm sub" id="selAllGradesBtn">전교 1~6학년 전체 선택</button>
+    <button type="button" class="btn sm sub" id="selCurGradeBtn">현재 학년(${curGradeStr()}학년)만 선택</button>
+   </div>
+  </div>
+  <div class="inline-row" style="margin:10px 0 14px;gap:14px">
+   ${GRADES.map(g=>`<label style="display:inline-flex;align-items:center;gap:6px;margin:0;cursor:pointer;background:#fff;padding:6px 12px;border:1px solid var(--line2);border-radius:8px">
+    <input type="checkbox" data-exp-grade-cb="${g}" ${selList.includes(g)?"checked":""}> <b>${g}학년</b>
+   </label>`).join("")}
+  </div>
+  <div class="inline-row">
+   <button type="button" class="btn navy" id="batchHwpxBtn">선택 ${selList.length}개 학년 HWPX 제작 ${selList.length>1?"(ZIP 일괄)":"(단일 HWPX)"}</button>
+   <button type="button" class="btn good" id="batchXlsxBtn">선택 ${selList.length}개 학년 엑셀(.xlsx) 제작</button>
+   <button type="button" class="btn" id="batchPdfBtn">선택 ${selList.length}개 학년 PDF / 인쇄</button>
+   <button type="button" class="btn sub" data-preview="curriculum">${curGradeStr()}학년 미리보기</button>
+  </div>
+  <p class="small" style="margin:8px 0 0">※ 1개 학년만 선택하면 해당 학년 <code>.hwpx</code> 파일 1개가, 2~6개 학년을 선택하면 각 학년 <code>.hwpx</code>가 모두 들어 있는 <code>.zip</code> 묶음 파일이 한 번에 생성됩니다.</p>
+ </div>
+
+ <div class="card-title"><h3>개별 문서별 원클릭 내보내기 (14종 전체 HWPX · 엑셀 · PDF)</h3>
+  <button type="button" class="btn sm good" id="exportAllXlsxBtn">전교 통합 엑셀(전 시트) 한 방에 받기</button>
+ </div>
  <div class="tbl-wrap"><table>
   <thead><tr><th>분류</th><th>문서명</th><th>미리보기</th><th>한글 (HWPX)</th><th>엑셀 (XLSX)</th><th>PDF / 인쇄</th></tr></thead>
   <tbody>
@@ -3965,42 +3998,25 @@ function renderExportTab(){
  <div class="grid2" style="margin-top:18px">
   <div class="card">
    <h3 style="margin-top:0">학교 제출 양식 HWPX 틀 자동 채우기</h3>
-   <p class="small">학교 고유 HWPX 양식에 <code>{{학교명}}</code>, <code>{{학년}}</code>, <code>{{안전총시수}}</code> 등을 넣어두고 올리면 자동으로 치환해 내려받습니다.</p>
+   <p class="small">학교 고유 HWPX 양식에 아래 자리표시자를 넣어 두고 올리면 자동으로 값을 채워 내려받습니다.</p>
    <div style="margin:8px 0;line-height:1.8">${HWPX_PLACEHOLDERS.map(k=>`<span class="tag">{{${k}}}</span>`).join("")}</div>
    <button type="button" class="btn navy" id="fillHwpxBtn">학교 틀 HWPX 선택해 채우기</button>
    <input type="file" id="fillHwpxInput" accept=".hwpx" style="display:none">
   </div>
 
   <div class="card">
-   <h3 style="margin-top:0">제출물 체크리스트</h3>
-   <div class="tbl-wrap"><table>
-    <thead><tr><th>제출 문서</th><th>마감일</th><th>상태</th></tr></thead>
-    <tbody>
-     ${(S.submissions||[]).map((s,i)=>`<tr>
-      <td class="left">${esc(s.name)}</td>
-      <td><input data-sub-due="${i}" type="date" value="${esc(s.due||"")}"></td>
-      <td><select data-sub-st="${i}">${["미작성","작성중","완료","제출함"].map(o=>`<option ${o===s.status?"selected":""}>${o}</option>`).join("")}</select></td>
-     </tr>`).join("")}
-    </tbody>
-   </table></div>
+   <h3 style="margin-top:0">나이스(NEIS) 학급시간표 대조 (${classLabel(cls)} · ${sem}학기)</h3>
+   <textarea id="neisText" placeholder="국어 수학 사회 과학 국어&#10;수학 국어 영어 체육 수학">${esc(cs.neisText||"")}</textarea>
+   <div style="margin-top:8px"><button type="button" class="btn sm" id="compareNeisBtn">기초시간표와 대조</button></div>
+   ${neisDiffs.length?`<div class="tbl-wrap" style="margin-top:8px"><table>
+    <thead><tr><th>확인</th><th>요일·교시</th><th>프로그램</th><th>나이스</th></tr></thead>
+    <tbody>${neisDiffs.map((d,i)=>`<tr><td><input type="checkbox" data-neis-ok="${i}" ${cs.neisApproved&&cs.neisApproved[i]?"checked":""}></td>
+     <td>${DAYS[d.day]} ${d.period+1}교시</td><td>${esc(d.mine||"(빈칸)")}</td><td class="bad">${esc(d.theirs||"(빈칸)")}</td></tr>`).join("")}</tbody>
+   </table></div>`:""}
   </div>
  </div>
 
- <div class="card" style="margin-top:18px">
-  <h3 style="margin-top:0">나이스(NEIS) 학급시간표 대조 (${classLabel(cls)} · ${sem}학기)</h3>
-  <p class="small">나이스 학급시간표를 복사해 붙여넣고 대조하면 현재 기초시간표와 다른 칸만 정확히 찾아냅니다.</p>
-  <textarea id="neisText" placeholder="국어 수학 사회 과학 국어&#10;수학 국어 영어 체육 수학">${esc(cs.neisText||"")}</textarea>
-  <div style="margin-top:8px"><button type="button" class="btn" id="compareNeisBtn">기초시간표와 대조하기</button></div>
-  ${neisDiffs.length?`<div class="tbl-wrap" style="margin-top:10px"><table>
-   <thead><tr><th>확인</th><th>요일·교시</th><th>프로그램 기초시간표</th><th>나이스 시간표</th></tr></thead>
-   <tbody>
-    ${neisDiffs.map((d,i)=>`<tr>
-     <td><input type="checkbox" data-neis-ok="${i}" ${cs.neisApproved&&cs.neisApproved[i]?"checked":""}></td>
-     <td><b>${DAYS[d.day]}요일 ${d.period+1}교시</b></td><td>${esc(d.mine||"(빈칸)")}</td><td class="bad">${esc(d.theirs||"(빈칸)")}</td>
-    </tr>`).join("")}
-   </tbody>
-  </table></div>`:(cs.neisText?`<p class="good" style="margin-top:8px">✔ 대조 완료 — 차이가 있는 칸이 없습니다 (대조 버튼을 눌러 최신화하세요).</p>`:"")}
- </div>`;
+ ${stepFooterHtml(7)}`;
 }
 
 /* ---------- 모달 (문서 미리보기 / 개별 차시 안전·범교과 태그 수동 편집) ---------- */
@@ -4054,10 +4070,10 @@ function renderModal(){
 /* ===== src/js/app.js ===== */
 /* ---------- 앱 셸 렌더링 · 이벤트 바인딩 · 초기화 ---------- */
 const TAB_RENDERERS=[
- renderEvalTab, renderInfoTab, renderPlanTab, renderTimetableTab,
- renderCreativeTab, renderSafetyTopicsTab, renderProgressTab,
- renderCurriculumTab, renderExportTab
+ renderInfoTab, renderScheduleTab, renderPlanTab, renderTimetableTab,
+ renderOperationTab, renderManageTab, renderCheckTab, renderExportTab
 ];
+let selectedExportGrades=["1","2","3","4","5","6"];
 
 let toastHtml="";
 function showToast(msg,kind="ok"){
@@ -4119,13 +4135,13 @@ function render(){
     <button type="button" data-ctx-sem="2" class="${sem===2?"on":""}">2학기</button>
    </div>
   </div>
-  <div class="ctx-score" data-goto="0" title="전교 현황·오류점검으로 이동">
+  <div class="ctx-score" data-goto="6" title="7단계 최종 오류점검으로 이동">
    <span>${esc(S.school.name||"학교 미입력")} · ${g}학년 점검</span>
    <span class="pill ${ev.statusClass}">${ev.statusText}</span>
   </div>`;
 
  $("#steps").innerHTML=TABS.map((t,idx)=>
-  `<button type="button" data-tab="${idx}" class="${idx===tab?"on":""}"><span class="num">${idx+1}</span><span>${t.label}</span></button>`
+  `<button type="button" data-tab="${idx}" class="${idx===tab?"on":""}"><span>${t.label}</span></button>`
  ).join("");
 
  $("#main").innerHTML=`<div id="toastBox">${toastHtml?`<div class="notice ${toastKind}" style="margin:0 0 12px">${toastHtml}</div>`:toastMsg?`<div class="notice ${toastKind}" style="margin:0 0 12px">${esc(toastMsg)}</div>`:""}</div>
@@ -4140,13 +4156,13 @@ function bindAll(){
  const bBlank=$("#btnBlankStart");
  if(bBlank)bBlank.onclick=()=>{
   if(confirm("샘플 데이터를 지우고 빈 학교(2022 개정 표준 시수 세팅)로 새로 시작할까요?")){
-   S=blankState();toastMsg="새 학교로 초기화했습니다.";toastKind="info";save();render();
+   S=blankState();toastMsg="새 학교로 초기화했습니다.";toastHtml="";toastKind="info";save();render();
   }
  };
  const bRest=$("#btnRestoreSample");
  if(bRest)bRest.onclick=()=>{
   if(confirm("현재 자료를 지우고 2026 전교 샘플(1~6학년 12학급)로 복원할까요?")){
-   S=sampleState();toastMsg="2026 전교 샘플을 복원했습니다.";toastKind="ok";save();render();
+   S=sampleState();toastMsg="2026 전교 샘플을 복원했습니다.";toastHtml="";toastKind="ok";save();render();
   }
  };
  $$("[data-ctx-grade]").forEach(b=>b.onclick=()=>switchGrade(b.dataset.ctxGrade));
@@ -4156,21 +4172,35 @@ function bindAll(){
  $$("[data-ctx-sem]").forEach(b=>b.onclick=()=>{S.ui.semester=+b.dataset.ctxSem;selChip=null;selCell=null;save();render();});
 
  // 탭 & 서브탭 이동
- $$("[data-tab]").forEach(b=>b.onclick=()=>{tab=+b.dataset.tab;toastMsg="";render();window.scrollTo(0,0);});
- $$("[data-goto]").forEach(b=>b.onclick=()=>{tab=+b.dataset.goto;toastMsg="";render();window.scrollTo(0,0);});
+ $$("[data-tab]").forEach(b=>b.onclick=()=>{tab=+b.dataset.tab;toastMsg="";toastHtml="";render();window.scrollTo(0,0);});
+ $$("[data-goto]").forEach(b=>b.onclick=()=>{tab=+b.dataset.goto;toastMsg="";toastHtml="";render();window.scrollTo(0,0);});
  $$("[data-subtab]").forEach(b=>b.onclick=()=>{
   const [k,v]=b.dataset.subtab.split(":");
   subTab[k]=v;render();
  });
 
- // 공용 3종 내보내기 버튼 (HWPX / XLSX / PDF / 미리보기) + 학년별 바로 제작
+ // 공용 3종 내보내기 버튼 + 학년 선택 일괄 제작
  $$("[data-exp-hwpx]").forEach(b=>b.onclick=()=>exportDocHwpx(b.dataset.expHwpx));
  $$("[data-exp-xlsx]").forEach(b=>b.onclick=()=>exportDocXlsx(b.dataset.expXlsx));
  $$("[data-exp-pdf]").forEach(b=>b.onclick=()=>printDocPdf(b.dataset.expPdf));
  $$("[data-preview]").forEach(b=>b.onclick=()=>openDocPreview(b.dataset.preview));
- $$("[data-grade-hwpx]").forEach(b=>b.onclick=()=>exportDocHwpx("curriculum",{grade:b.dataset.gradeHwpx}));
- $$("[data-grade-xlsx]").forEach(b=>b.onclick=()=>exportDocXlsx("curriculum",{grade:b.dataset.gradeXlsx}));
- $$("[data-grade-pdf]").forEach(b=>b.onclick=()=>printDocPdf("curriculum",{grade:b.dataset.gradePdf}));
+ $$("[data-exp-grade-cb]").forEach(cb=>cb.onchange=()=>{
+  const g=cb.dataset.expGradeCb;
+  if(cb.checked&&!selectedExportGrades.includes(g))selectedExportGrades.push(g);
+  if(!cb.checked)selectedExportGrades=selectedExportGrades.filter(x=>x!==g);
+  selectedExportGrades.sort();render();
+ });
+ const selAllG=$("#selAllGradesBtn"), selCurG=$("#selCurGradeBtn");
+ if(selAllG)selAllG.onclick=()=>{selectedExportGrades=[...GRADES];render();};
+ if(selCurG)selCurG.onclick=()=>{selectedExportGrades=[curGradeStr()];render();};
+ const bHwpx=$("#batchHwpxBtn"), bXlsx=$("#batchXlsxBtn"), bPdf=$("#batchPdfBtn");
+ if(bHwpx)bHwpx.onclick=()=>{if(!selectedExportGrades.length)return alert("최소 1개 학년을 선택하세요.");exportSelectedGradesHwpx(selectedExportGrades);};
+ if(bXlsx)bXlsx.onclick=()=>{if(!selectedExportGrades.length)return alert("최소 1개 학년을 선택하세요.");exportSelectedGradesXlsx(selectedExportGrades);};
+ if(bPdf)bPdf.onclick=()=>{if(!selectedExportGrades.length)return alert("최소 1개 학년을 선택하세요.");printSelectedGradesPdf(selectedExportGrades);};
+ $$("[data-pillar]").forEach(inp=>inp.onchange=()=>{
+  if(!Array.isArray(S.school.pillars))S.school.pillars=["","","",""];
+  S.school.pillars[+inp.dataset.pillar]=inp.value;S.sample=false;save();
+ });
  const allXlsx1=$("#exportAllXlsxTop"), allXlsx2=$("#exportAllXlsxBtn");
  if(allXlsx1)allXlsx1.onclick=exportAllXlsxWorkbook;
  if(allXlsx2)allXlsx2.onclick=exportAllXlsxWorkbook;
