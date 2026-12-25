@@ -4,7 +4,7 @@ const TAB_RENDERERS=[
  renderOperationTab, renderManageTab, renderCheckTab, renderExportTab
 ];
 let selectedExportGrades=["1","2","3","4","5","6"];
-let evalBuilder={subject:"국어",domain:"",unit:"",selectedStds:[],methods:["서술형","관찰"],sem:"1학기",timing:"4월",element:""};
+let evalBuilder={subject:"국어",domain:"",unit:"",selectedStds:[],methods:["서술·논술형","관찰평가"],sem:"1학기",timing:"4월",element:"",scale:"4",levels:{very:"",good:"",normal:"",effort:""}};
 
 let toastHtml="";
 function showToast(msg,kind="ok"){
@@ -28,6 +28,9 @@ function switchGrade(g){
  const gd=S.grades[g];
  if(gd.subjects.length)progSubject=gd.subjects[0].name;
  curProjectId=gd.projects.length?gd.projects[0].id:1;
+ evalBuilder.scale=(+g<=2)?"3":"4";
+ evalBuilder.domain="";evalBuilder.unit="";evalBuilder.selectedStds=[];
+ evalBuilder.element="";evalBuilder.levels={very:"",good:"",normal:"",effort:""};
  save();render();
 }
 
@@ -674,21 +677,40 @@ function bindAll(){
   save();render();
  };
  $$("[data-del-ft]").forEach(b=>b.onclick=()=>{curGradeObj().curriculumDoc.fieldTrips.splice(+b.dataset.delFt,1);save();render();});
- // 6단계 원클릭 영역별 수행평가 빌더 (할루시네이션 0% — 2022 원문 기반)
+ // 6단계 원클릭 영역별 수행평가 빌더 (할루시네이션 0% — 2022 원문 · 초등 과정중심평가 지침)
  $$("[data-eb-subj]").forEach(b=>b.onclick=()=>{
-  evalBuilder.subject=b.dataset.ebSubj;evalBuilder.domain="";evalBuilder.unit="";evalBuilder.selectedStds=[];render();
+  const subj=b.dataset.ebSubj;
+  evalBuilder.subject=subj;evalBuilder.domain="";evalBuilder.unit="";evalBuilder.selectedStds=[];
+  evalBuilder.element="";evalBuilder.levels={very:"",good:"",normal:"",effort:""};
+  const guide=ASSESSMENT_GUIDE_BY_SUBJECT[subj];
+  if(guide&&guide.methods&&guide.methods.length)evalBuilder.methods=guide.methods.slice(0,2);
+  render();
  });
  $$("[data-eb-dom]").forEach(b=>b.onclick=()=>{
-  evalBuilder.domain=b.dataset.ebDom;evalBuilder.selectedStds=[];render();
+  evalBuilder.domain=b.dataset.ebDom;evalBuilder.selectedStds=[];
+  evalBuilder.element="";evalBuilder.levels={very:"",good:"",normal:"",effort:""};
+  render();
  });
  $$("[data-eb-unit]").forEach(b=>b.onclick=()=>{
   evalBuilder.unit=b.dataset.ebUnit;render();
  });
  const ebUnitInp=$("#ebUnitInp");if(ebUnitInp)ebUnitInp.onchange=()=>{evalBuilder.unit=ebUnitInp.value;};
  const ebElemInp=$("#ebElementInp");if(ebElemInp)ebElemInp.onchange=()=>{evalBuilder.element=ebElemInp.value;};
+ const ebLvV=$("#ebLvVery");if(ebLvV)ebLvV.onchange=()=>{evalBuilder.levels.very=ebLvV.value;};
+ const ebLvG=$("#ebLvGood");if(ebLvG)ebLvG.onchange=()=>{evalBuilder.levels.good=ebLvG.value;};
+ const ebLvN=$("#ebLvNormal");if(ebLvN)ebLvN.onchange=()=>{evalBuilder.levels.normal=ebLvN.value;};
+ const ebLvE=$("#ebLvEffort");if(ebLvE)ebLvE.onchange=()=>{evalBuilder.levels.effort=ebLvE.value;};
+ $$("[data-eb-scale]").forEach(b=>b.onclick=()=>{
+  evalBuilder.scale=b.dataset.ebScale;
+  if(evalBuilder.scale==="3")evalBuilder.levels.normal="";
+  render();
+ });
  $$("[data-eb-std]").forEach(cb=>cb.onchange=()=>{
-  const band=bandKeyOf(curGradeStr());
-  const stds=(STANDARDS_DB_2022[band]&&STANDARDS_DB_2022[band][evalBuilder.subject]&&STANDARDS_DB_2022[band][evalBuilder.subject][evalBuilder.domain])||[];
+  const g=curGradeStr(), gd=curGradeObj(), band=bandKeyOf(g);
+  const isAutoSubj=(evalBuilder.subject==="학교자율시간");
+  const stds=isAutoSubj
+   ?[`[${g}자율] ${gd.autonomy.title||"학교자율시간"} 활동에 주도적으로 참여하고 산출물을 공유한다.`]
+   :((STANDARDS_DB_2022[band]&&STANDARDS_DB_2022[band][evalBuilder.subject]&&STANDARDS_DB_2022[band][evalBuilder.subject][evalBuilder.domain])||[]);
   const st=stds[+cb.dataset.ebStd];if(!st)return;
   if(cb.checked&&!evalBuilder.selectedStds.includes(st))evalBuilder.selectedStds.push(st);
   if(!cb.checked)evalBuilder.selectedStds=evalBuilder.selectedStds.filter(x=>x!==st);
@@ -701,12 +723,57 @@ function bindAll(){
  });
  $$("[data-eb-sem]").forEach(b=>b.onclick=()=>{evalBuilder.sem=b.dataset.ebSem;render();});
  $$("[data-eb-timing]").forEach(b=>b.onclick=()=>{evalBuilder.timing=b.dataset.ebTiming;render();});
+ const ebAutoRubric=$("#ebAutoRubricBtn");
+ if(ebAutoRubric)ebAutoRubric.onclick=()=>{
+  if(!evalBuilder.selectedStds.length){showToast("⚠ 먼저 ④ 2022 개정 성취기준 원문을 1개 이상 체크해 주세요.","warn");return;}
+  const res=buildRuleRubricFromStandard(evalBuilder.selectedStds[0],evalBuilder.scale);
+  const lv=res.levels||{};
+  evalBuilder.element=res.element||"";
+  evalBuilder.levels={very:lv.very||"",good:lv.good||"",normal:lv.normal||"",effort:lv.effort||""};
+  showToast(`✔ 선택한 성취기준 원문 기반 ${evalBuilder.scale}단계 성취수준을 자동 생성했습니다.`,"ok");
+  render();
+ };
+ const ebAiRubric=$("#ebAiRubricBtn");
+ if(ebAiRubric)ebAiRubric.onclick=async()=>{
+  if(!geminiKey()){modalState={type:"api"};render();return;}
+  if(!evalBuilder.selectedStds.length){showToast("⚠ 먼저 ④ 2022 개정 성취기준 원문을 1개 이상 체크해 주세요.","warn");return;}
+  const unit=($("#ebUnitInp")?.value||evalBuilder.unit||"").trim();
+  geminiBusy=true;render();
+  try{
+   const res=await generateRubricWithGemini(evalBuilder.subject,evalBuilder.domain,unit,evalBuilder.selectedStds.join(" / "),evalBuilder.scale);
+   const lv=res.levels||{};
+   if(res.element)evalBuilder.element=res.element;
+   evalBuilder.levels={
+    very:lv.very||evalBuilder.levels.very,
+    good:lv.good||evalBuilder.levels.good,
+    normal:evalBuilder.scale==="3"?"":(lv.normal||evalBuilder.levels.normal),
+    effort:lv.effort||evalBuilder.levels.effort
+   };
+   showToast("✔ 성취기준 원문 범위 내에서 AI가 평가요소·성취수준을 다듬었습니다.","ok");
+  }catch(e){
+   showToast("⚠ AI 성취수준 생성 실패: "+e.message,"err");
+  }finally{
+   geminiBusy=false;render();
+  }
+ };
  const ebAdd=$("#ebAddBtn");
  if(ebAdd)ebAdd.onclick=()=>{
   const unit=($("#ebUnitInp")?.value||evalBuilder.unit||"").trim();
-  const element=($("#ebElementInp")?.value||evalBuilder.element||"").trim();
+  let element=($("#ebElementInp")?.value||evalBuilder.element||"").trim();
   if(!evalBuilder.selectedStds.length){showToast("⚠ ④ 실제 2022 개정 성취기준 원문을 1개 이상 체크해 주세요.","warn");return;}
-  const method=evalBuilder.methods.length?evalBuilder.methods.join("·"):"관찰·서술형";
+  let lv={
+   very:($("#ebLvVery")?.value||evalBuilder.levels.very||"").trim(),
+   good:($("#ebLvGood")?.value||evalBuilder.levels.good||"").trim(),
+   normal:evalBuilder.scale==="3"?"":($("#ebLvNormal")?.value||evalBuilder.levels.normal||"").trim(),
+   effort:($("#ebLvEffort")?.value||evalBuilder.levels.effort||"").trim()
+  };
+  if(!lv.very&&!lv.good&&!lv.effort){
+   const auto=buildRuleRubricFromStandard(evalBuilder.selectedStds[0],evalBuilder.scale);
+   const alv=auto.levels||{};
+   if(!element)element=auto.element||"";
+   lv={very:alv.very||"",good:alv.good||"",normal:alv.normal||"",effort:alv.effort||""};
+  }
+  const method=evalBuilder.methods.length?evalBuilder.methods.join("·"):"관찰평가·서술·논술형";
   curGradeObj().curriculumDoc.evaluations.push({
    subject:evalBuilder.subject,
    sem:evalBuilder.sem,
@@ -715,11 +782,13 @@ function bindAll(){
    standard:evalBuilder.selectedStds.join(" / "),
    element,
    method,
-   timing:evalBuilder.timing||"수시"
+   timing:evalBuilder.timing||"수시",
+   scale:evalBuilder.scale,
+   levels:lv
   });
-  evalBuilder.selectedStds=[];evalBuilder.element="";
+  evalBuilder.selectedStds=[];evalBuilder.element="";evalBuilder.levels={very:"",good:"",normal:"",effort:""};
   S.sample=false;save();
-  showToast(`✔ ${evalBuilder.subject} [${evalBuilder.domain}] 영역 수행평가를 추가했습니다.`,"ok");
+  showToast(`✔ ${evalBuilder.subject} [${evalBuilder.domain}] 영역 과정중심 수행평가(${evalBuilder.scale}단계)를 추가했습니다.`,"ok");
   render();
  };
  $$("[data-del-evplan]").forEach(b=>b.onclick=()=>{curGradeObj().curriculumDoc.evaluations.splice(+b.dataset.delEvplan,1);save();render();});

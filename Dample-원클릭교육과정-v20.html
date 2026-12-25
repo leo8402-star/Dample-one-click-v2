@@ -679,6 +679,25 @@ const TABS=[
  {id:"export",label:"8. 문서제작·나이스"}
 ];
 
+/* ---------- 초등 과정중심평가 교육청 지침 교과별 대표 방법·유의사항 (훈령 제555호·2022 개정 기준) ---------- */
+const ASSESSMENT_GUIDE_BY_SUBJECT={
+ "국어":{methods:["구술·발표","토의·토론","서술·논술형","포트폴리오","자기·동료평가","관찰평가"],note:"주장·해석의 방향이 아니라 이유와 근거의 타당성 평가 · 맞춤법·글씨체는 별도 피드백으로 분리"},
+ "수학":{methods:["서술·논술형","조작 관찰","구술 면담","프로젝트(통계)","관찰평가"],note:"정답 여부뿐 아니라 문제 해결 전략과 추론 과정 중시 · 답만 적은 경우 말이나 그림으로 이유 확인"},
+ "바른 생활":{methods:["상시 관찰","체크리스트","실천 점검표","자기평가","역할극"],note:"지필시험 지양, 일상 활동 속 실천·참여 과정을 누적 관찰 (1~2학년 통합 기록)"},
+ "슬기로운 생활":{methods:["활동지","관찰평가","구술·발표","탐구 기록장","포트폴리오"],note:"탐구 과정과 참여 태도를 누적 관찰 (1~2학년 통합 기록)"},
+ "즐거운 생활":{methods:["작품 평가","관찰평가","놀이·표현 참여","실기·발표","포트폴리오"],note:"표현 과정과 협동 놀이 참여 태도 중심 관찰 (1~2학년 통합 기록)"},
+ "사회":{methods:["탐구 보고서","프로젝트","토의·토론","서술·논술형","지도·사료 분석","역할극","자기평가"],note:"단순 암기보다 자료 해석력·의사결정력·공동체 참여 태도 평가 · 모둠 활동 시 개인별 기여 분리 관찰"},
+ "도덕":{methods:["도덕적 딜레마 토론","역할극","성찰 일지","실천 점검표","관찰평가","자기평가"],note:"특정 입장(찬/반)보다 판단 근거와 성찰의 깊이 평가 · 개인 가정사는 평가 배제 및 비밀 보호"},
+ "과학":{methods:["실험·실습 관찰","탐구 보고서","서술·논술형","산출물 제작","관찰평가"],note:"오차 원인을 분석하는 과학적 탐구 과정과 안전 수칙 준수·협력 태도를 높이 평가"},
+ "실과":{methods:["실기·실습","산출물 평가","프로젝트","코딩·SW 시연","동료평가"],note:"미적 완성도보다 설계→제작→점검→개선 과정과 안전·위생·협력 태도 중심 평가"},
+ "체육":{methods:["실기(기능 수행) 관찰","경기 참여·전략","자기·동료평가","운동 일지","관찰평가"],note:"절대 기록보다 초기 수준 대비 향상도·안전·페어플레이 중시 · 신체적 제한 학생 대체 기준 마련"},
+ "음악":{methods:["실기(가창·기악)","감상문·구술","창작 악보·리듬","관찰평가","자기·동료평가"],note:"타고난 음감·기교보다 음악적 요소 이해, 표현 노력, 앙상블 협력 태도 평가"},
+ "미술":{methods:["작품 제작 과정 관찰","포트폴리오","감상문·비평","실기·표현","자기·동료평가"],note:"그림 실력보다 발상의 독창성, 재료 활용 과정, 자신의 의도 표현력 중시"},
+ "영어":{methods:["구술·역할극","듣기·읽기 이해","짧은 글쓰기·포스터","관찰평가","자기·동료평가"],note:"문법적 완벽성보다 의사소통 의지·의미 전달력·자연스러움 중시 (3~4학년 음성 언어 중심)"},
+ "학교자율시간":{methods:["프로젝트","산출물 전시","활동 일지","관찰평가","자기·동료평가"],note:"별도 지필평가 없이 활동 과정의 주도적 참여와 성장 기록 (3~6학년 과정중심 평가)"}
+};
+
+
 
 /* ===== src/js/standards_db.js ===== */
 /* 2022 개정 교육과정 실제 성취기준 원문 및 경운초 교과서 단원 DB (경운초 HWPX 원본 추출 — 할루시네이션 0%) */
@@ -1808,6 +1827,56 @@ ${sp.schema}`;
  return callGemini(prompt,{json:true,temperature:0.6});
 }
 
+/* 실제 2022 성취기준 원문 기반 4단계/3단계 성취수준 초안 생성 (할루시네이션 0% — 원문 그대로 활용) */
+function buildRuleRubricFromStandard(stdText,scale){
+ const clean=String(stdText||"").replace(/\[[246][가-힣]{1,3}\d{2}-\d{2}\]\s*/g,"").replace(/\.$/,"").trim();
+ const core=clean.length>56?clean.slice(0,56)+"…":clean;
+ const elem=`• ${core}`;
+ if(scale==="3"){
+  return {
+   element:elem,
+   levels:{
+    very:`${core} 활동을 스스로 구체적이고 정확하게 수행하며 모범을 보임.`,
+    good:`${core} 활동의 핵심 내용을 이해하고 대체로 잘 수행함.`,
+    effort:`교사나 친구의 안내를 받아 ${core} 활동에 참여하며 기초 내용을 수행하려 노력함.`
+   }
+  };
+ }
+ return {
+  element:elem,
+  levels:{
+   very:`${core} 활동을 구체적이고 논리적으로 수행하며 관련 문제를 주도적으로 해결함.`,
+   good:`${core} 활동의 핵심 내용을 이해하고 적절하게 수행함.`,
+   normal:`${core} 활동의 기본 내용을 파악하고 안내에 따라 간단히 수행함.`,
+   effort:`교사나 동료의 도움을 받아 ${core} 활동의 기초적인 부분에 참여함.`
+  }
+ };
+}
+
+async function generateRubricWithGemini(subject,domain,unit,stdText,scale){
+ const g=curGradeStr();
+ const is3=(scale==="3");
+ const schema=is3
+  ?'{"element":"• 평가요소1\\n• 평가요소2","very":"매우 잘함 기준 1문장","good":"잘함 기준 1문장","effort":"노력 요함 기준 1문장"}'
+  :'{"element":"• 평가요소1\\n• 평가요소2","very":"매우 잘함 기준 1문장","good":"잘함 기준 1문장","normal":"보통 기준 1문장","effort":"노력 요함 기준 1문장"}';
+ const prompt=`당신은 대한민국 초등학교 2022 개정 과정중심평가 전문가입니다.
+대상: 초등학교 ${g}학년 ${subject} (${domain} 영역 / 단원: ${unit||"해당 단원"})
+실제 2022 성취기준 원문: ${stdText}
+규칙:
+- 반드시 위 성취기준 원문의 범위 안에서만 작성하세요 (선행학습·없는 내용 절대 금지).
+- 과제형(숙제) 표현 금지, 정규 수업 시간 내 참여·과정·산출물 중심으로 작성하세요.
+- 점수·등급·석차 표현 금지, 각 단계는 공시용 평가계획표 길이(25~55자, '~함.' 종결체)로 작성하세요.
+- 설명 없이 아래 JSON만 출력하세요:
+${schema}`;
+ const r=await callGemini(prompt,{json:true,temperature:0.4});
+ return {
+  element:r.element||"",
+  levels:is3
+   ?{very:r.very||"",good:r.good||"",effort:r.effort||""}
+   :{very:r.very||"",good:r.good||"",normal:r.normal||"",effort:r.effort||""}
+ };
+}
+
 async function inflateBytes(bytes,format){
  const stream=new Blob([bytes]).stream().pipeThrough(new DecompressionStream(format));
  return new Uint8Array(await new Response(stream).arrayBuffer());
@@ -2565,6 +2634,7 @@ async function buildHwpxFromHtml(html,title,landscape){
 const DOC_CATALOG=[
  {id:"eval",label:"전교 교육과정 편성·시수·오류점검 총괄표 (1~6학년)",landscape:true,group:"학교 전체"},
  {id:"curriculum",label:"학년 교육과정 편성·운영 계획 (Ⅰ~Ⅴ장 전체)",landscape:false,group:"학년 교육과정"},
+ {id:"assessment",label:"학기별 교과학습 평가계획서 (학교알리미 공시 표준)",landscape:true,group:"학년 교육과정"},
  {id:"plan",label:"학년·학년군 시수 편성표 (자율화 증감율)",landscape:true,group:"편성·학사"},
  {id:"events",label:"연간 학사일정 및 단축·연장수업표",landscape:false,group:"편성·학사"},
  {id:"classes",label:"학년·전교 학급별 기초시간표",landscape:true,group:"시간표·전담"},
@@ -2935,16 +3005,27 @@ function docCurriculum5ChHtml(grade){
   ${docProjectsHtml(grade)}
 
   <h2 class="page-break">Ⅴ. 역량기반 과정중심 평가</h2>
-  <h3>1. 교과 평가의 실제</h3>
-  <table><thead><tr><th>평가 내용</th><th>대상</th><th>시기</th><th>평가 방법</th></tr></thead><tbody>
-   <tr><td><b>수시평가</b></td><td>${grade}학년 전체</td><td>연중</td><td class="left">차시별 형성평가 및 결손 학습 보완을 통한 학습력 신장</td></tr>
-   <tr><td><b>과정중심 수행평가</b></td><td>${grade}학년 전체</td><td>연중</td><td class="left">서술·논술·구술·토론·실기·실험·실습·포트폴리오 등 다양한 평가</td></tr>
+  <h3>1. 초등 과정중심평가 기본 방침 (2022 개정 · 교육청 평가 지침)</h3>
+  <table><thead><tr><th>구분</th><th>운영 원칙 및 세부 내용</th></tr></thead><tbody>
+   <tr><td><b>수시·과정중심 평가</b></td><td class="left">일제식 지필평가를 지양하고, 정규 수업 시간 내 학생의 학습 과정과 성장을 확인하는 과정중심 수행평가를 실시한다. (<b>과제형·숙제형 수행평가 금지</b>)</td></tr>
+   <tr><td><b>성취수준·서술형 기록</b></td><td class="left">점수·등급·석차를 산출하지 않으며, 성취기준 도달 정도(${+grade<=2?"3단계(매우 잘함/잘함/노력 요함)":"4단계(매우 잘함/잘함/보통/노력 요함)"})와 문장 서술형으로 기록·피드백한다.${+grade<=2?" 1~2학년 바른·슬기로운·즐거운 생활은 통합하여 기록한다.":" 3~6학년 학교자율시간도 평가계획에 포함하여 운영한다."}</td></tr>
+   <tr><td><b>생성형 AI 활용 기준</b></td><td class="left">수업·평가 중 생성형 AI 활용 시 허용 범위·출처 표기 규칙을 사전 안내하며, 학생 개인정보를 입력하지 않고 AI 탐지기 결과만으로 부정행위를 단정하지 않는다.</td></tr>
   </tbody></table>
   <h3>2. 교과 영역별 과정중심 수행평가 계획</h3>
-  <table><thead><tr><th>교과</th><th>학기</th><th>영역</th><th>단원</th><th>성취기준(2022 원문) · 평가요소</th><th>평가방법</th><th>시기</th></tr></thead><tbody>
-  ${(doc.evaluations||[]).map(e=>`<tr><td><b>${esc(e.subject)}</b></td><td>${esc(e.sem)}</td><td>${esc(e.domain||"")}</td><td class="left">${esc(e.unit||"-")}</td><td class="left">${esc(e.standard)}${e.element?`<br>▶ ${esc(e.element)}`:""}</td><td>${esc(e.method)}</td><td>${esc(e.timing||"수시")}</td></tr>`).join("")||'<tr><td colspan="7">등록된 평가계획이 없습니다.</td></tr>'}
+  <table><thead><tr><th>교과</th><th>학기</th><th>영역</th><th>단원(주제)</th><th>성취기준(2022 원문) · 평가요소</th><th>평가방법</th><th>시기</th><th>평가기준 (성취수준)</th></tr></thead><tbody>
+  ${(doc.evaluations||[]).map(e=>{
+   const lv=e.levels||{};
+   const lvTxt=[lv.very?`[매우 잘함] ${esc(lv.very)}`:"",lv.good?`[잘함] ${esc(lv.good)}`:"",lv.normal?`[보통] ${esc(lv.normal)}`:"",lv.effort?`[노력 요함] ${esc(lv.effort)}`:""].filter(Boolean).join("<br>");
+   return `<tr><td><b>${esc(e.subject)}</b></td><td>${esc(e.sem)}</td><td>${esc(e.domain||"")}</td><td class="left">${esc(e.unit||"-")}</td><td class="left">${esc(e.standard)}${e.element?`<br>▶ ${esc(e.element)}`:""}</td><td>${esc(e.method)}</td><td>${esc(e.timing||"수시")}</td><td class="left">${lvTxt||"-"}</td></tr>`;
+  }).join("")||'<tr><td colspan="8">등록된 평가계획이 없습니다.</td></tr>'}
   </tbody></table>
-  <h3>3. 창의적 체험활동 평가 계획</h3>
+  <h3>3. 결시자(미응시자) · 전입생 · 이의신청 처리 기준</h3>
+  <ul>
+   <li><b>결시자(미응시자) 처리:</b> 질병·출석인정 결석 등으로 평가에 참여하지 못한 학생은 가급적 동일 학기 내 별도 일시를 정하여 보충 평가 기회를 부여한다. 장기 결석 등으로 평가가 불가능한 경우 학교 학업성적관리규정에 따라 처리한다.</li>
+   <li><b>전입생 처리:</b> 전입 전 학교에서 이미 평가를 실시한 영역은 전입교의 성취수준 기준에 준하여 인정하거나, 미실시 영역에 한하여 별도 평가 기회를 부여한다.</li>
+   <li><b>이의신청 절차:</b> 학생·학부모가 평가 결과에 이의가 있는 경우 통지일로부터 5일(공휴일 제외) 이내에 담임교사 또는 교과전담교사에게 이의신청할 수 있으며, 학교 학업성적관리위원회의 심의를 거쳐 결과를 회신한다.</li>
+  </ul>
+  <h3>4. 창의적 체험활동 평가 계획</h3>
   <table><thead><tr><th>영역</th><th>대상</th><th>평가 요소</th><th>평가 내용</th><th>평가 방법</th></tr></thead><tbody>
    <tr><td><b>자율·자치활동</b></td><td>${grade}학년</td><td class="left">자치적응 · 창의주제활동 · 봉사연계활동</td><td class="left">기본생활습관, 학급자치 참여도, 공동체 배려 실천</td><td>관찰법, 체크리스트, 활동기록</td></tr>
    <tr><td><b>동아리활동</b></td><td>${grade}학년</td><td class="left">학술·문화·예술·스포츠·여가활동</td><td class="left">자발적 참여도, 창의성, 협동심, 소질 계발</td><td>관찰법, 실기·작품, 포트폴리오</td></tr>
@@ -2956,11 +3037,41 @@ function docCurriculum5ChHtml(grade){
    <tr><td><b>열성도</b></td><td class="left">활동에 대한 책임감, 실천에 있어서의 지속성, 능동성 및 창의성</td></tr>
    <tr><td><b>활동실적</b></td><td class="left">창의적 체험활동 실적을 통해 종합적으로 이루어 낸 결과 및 성장 정도</td></tr>
   </tbody></table>
-  <h3>4. 행동특성 및 종합의견</h3>
+  <h3>5. 행동특성 및 종합의견</h3>
   <ul>
    <li>수시로 관찰하여 누가 기록된 행동특성을 바탕으로 총체적으로 학생을 이해할 수 있는 종합의견을 담임교사가 문장으로 입력한다.</li>
    <li>장점과 단점은 누가 기록된 사실에 근거하여 입력하되, 단점을 입력하는 경우에는 변화 가능성과 함께 작성한다.</li>
   </ul>`;
+}
+
+function docAssessmentPlanHtml(grade){
+ grade=String(grade||curGradeStr());
+ const gd=S.grades[grade], doc=gd.curriculumDoc;
+ const evals=doc.evaluations||[];
+ const scaleDesc=+grade<=2?"3단계 (매우 잘함 / 잘함 / 노력 요함)":"4단계 (매우 잘함 / 잘함 / 보통 / 노력 요함)";
+ return `<h1>${esc(S.school.name||"초등학교")} ${S.school.year}학년도 ${grade}학년 교과학습 평가계획서</h1>
+  <p style="text-align:center">적용 교육과정: 2022 개정 교육과정 · 성취수준 체계: ${scaleDesc} · 학교알리미 공시 표준 양식</p>
+  <h2>1. ${grade}학년 교과학습 평가 기본 방침</h2>
+  <table><thead><tr><th>영역</th><th>운영 지침 (초등 과정중심평가 · 훈령 제555호 기준)</th></tr></thead><tbody>
+   <tr><td><b>정규 수업 내 수행평가</b></td><td class="left">일제식 지필평가를 지양하고 정규 수업 시간 중 학생의 학습 과정과 성장을 관찰·평가한다. 가정에서 수행하는 <b>과제형(숙제형) 수행평가는 금지</b>한다.</td></tr>
+   <tr><td><b>점수·석차 미산출</b></td><td class="left">교과별 점수·등급·석차를 산출하지 않으며, 성취기준 도달 정도(${scaleDesc})와 구체적 성장 피드백을 문장 서술형으로 기록한다.</td></tr>
+   <tr><td><b>학년군 특이사항</b></td><td class="left">${+grade<=2?"1~2학년 바른 생활·슬기로운 생활·즐거운 생활은 교과 특성을 살려 통합적으로 평가·기록한다.":"3~6학년 학교자율시간 운영 과목·활동도 평가계획에 포함하여 학생의 참여와 성장을 문장으로 기록한다."}</td></tr>
+   <tr><td><b>생성형 AI 활용 가이드라인</b></td><td class="left">수업·평가에서 생성형 AI를 활용하는 경우 허용 범위와 출처 표기 규칙을 사전 안내하며, 학생 개인정보를 입력하지 않고 AI 탐지기 결과만으로 부정행위를 단정하지 않는다.</td></tr>
+  </tbody></table>
+  <h2>2. 교과 영역별 과정중심 수행평가 세부 계획 (${evals.length}건)</h2>
+  <table><thead><tr><th>교과</th><th>학기</th><th>영역</th><th>단원(주제)</th><th>성취기준 (2022 개정 원문)</th><th>평가요소</th><th>평가방법</th><th>시기</th><th>평가기준 (성취수준)</th></tr></thead><tbody>
+  ${evals.map(e=>{
+   const lv=e.levels||{};
+   const lvTxt=[lv.very?`[매우 잘함] ${esc(lv.very)}`:"",lv.good?`[잘함] ${esc(lv.good)}`:"",lv.normal?`[보통] ${esc(lv.normal)}`:"",lv.effort?`[노력 요함] ${esc(lv.effort)}`:""].filter(Boolean).join("<br>");
+   return `<tr><td><b>${esc(e.subject)}</b></td><td>${esc(e.sem)}</td><td>${esc(e.domain||"")}</td><td class="left">${esc(e.unit||"-")}</td><td class="left">${esc(e.standard)}</td><td class="left">${esc(e.element||"-")}</td><td>${esc(e.method)}</td><td>${esc(e.timing||"수시")}</td><td class="left">${lvTxt||"-"}</td></tr>`;
+  }).join("")||'<tr><td colspan="9">등록된 평가계획이 없습니다. 6단계 수행평가 빌더에서 영역별 평가를 추가해 주세요.</td></tr>'}
+  </tbody></table>
+  <h2>3. 결시자(미응시자) · 전입생 · 이의신청 처리 기준</h2>
+  <table><thead><tr><th>구분</th><th>처리 기준 (학교 학업성적관리규정 준용)</th></tr></thead><tbody>
+   <tr><td><b>결시자(미응시자)</b></td><td class="left">질병·출석인정 결석 등으로 평가에 참여하지 못한 학생에게는 가급적 동일 학기 내 별도 일시를 정하여 보충 평가 기회를 부여한다. 장기 결석 등으로 평가가 어려운 경우 학업성적관리규정에 따라 처리한다.</td></tr>
+   <tr><td><b>전입생</b></td><td class="left">전입 전 학교에서 이미 평가를 실시한 영역은 본교 성취수준 기준에 준하여 인정하고, 미실시 영역은 별도 평가 기회를 부여한다.</td></tr>
+   <tr><td><b>이의신청 및 확인</b></td><td class="left">평가 결과 통지일로부터 5일(공휴일 제외) 이내에 학생·학부모가 담임교사 또는 전담교사에게 이의신청할 수 있으며, 학업성적관리위원회 심의를 거쳐 결과를 회신한다.</td></tr>
+  </tbody></table>`;
 }
 
 function buildDocHtml(kind,opts={}){
@@ -2968,6 +3079,7 @@ function buildDocHtml(kind,opts={}){
  switch(kind){
   case "eval":return docEvalHtml();
   case "curriculum":return docCurriculum5ChHtml(g);
+  case "assessment":return docAssessmentPlanHtml(g);
   case "plan":return `<h1>${esc(S.school.name)} ${g}학년 시수 편성표</h1>`+docPlanHtml(g);
   case "events":return `<h1>${esc(S.school.name)} ${S.school.year}학년도 학사일정</h1>`+docEventsHtml();
   case "classes":return `<h1>${esc(S.school.name)} 학급별 기초시간표</h1>`+docClassesHtml(opts.onlyGrade);
@@ -3045,6 +3157,7 @@ function triggerBlobDownload(name,blob){
 const CLEAN_FILE_PREFIX={
  eval:"전교교육과정_총괄표",
  curriculum:"학년교육과정_전체",
+ assessment:"교과학습_평가계획서",
  plan:"시수편성표",
  events:"연간학사일정",
  classes:"학급별_기초시간표",
@@ -4038,35 +4151,42 @@ function renderManageTab(){
 
  <div class="card" style="margin-top:16px;border:2px solid var(--navy);background:#fbfcfe">
   <div class="card-title">
-   <h3 style="margin:0">Ⅴ. 원클릭 영역별 과정중심 수행평가 빌더 (경운초 교과서·2022 개정 성취기준 원문 기반 · 할루시네이션 0%)</h3>
-   <span class="pill ok">실제 성취기준 원문 682개 탑재</span>
+   <h3 style="margin:0">Ⅴ. 원클릭 영역별 과정중심 수행평가 빌더 (초등 과정중심평가 지침 · 학교알리미 공시 표준)</h3>
+   <div class="inline-row">
+    <span class="pill ok">2022 성취기준 원문 682개</span>
+    ${exportBarHtml("assessment")}
+   </div>
   </div>
-  <p class="small" style="margin:0 0 10px">① 교과 → ② 영역 → ③ 단원 → ④ 실제 성취기준 원문 체크 → ⑤ 평가방법·시기 클릭만으로 영역별 수행평가 계획을 바로 완성합니다.</p>
+  <div class="notice info" style="margin:6px 0 12px;font-weight:600;font-size:13px">
+   <b>교육청 과정중심평가 필수 지침 적용:</b> ① 일제 지필평가 지양·정규 수업 내 수행평가(<b>과제형·숙제형 금지</b>) ② 점수·등급·석차 미산출(<b>4단계/3단계 성취수준 + 문장 서술형</b>) ③ 1~2학년 바·슬·즐 통합 기록 ④ 3~6학년 학교자율시간 평가 포함 ⑤ 생성형 AI 활용 사전 안내 및 결시자·전입생·이의신청 기준 자동 수록
+  </div>
 
   ${(()=>{
    const band=bandKeyOf(g);
    const bandMap=STANDARDS_DB_2022[band]||{};
-   const subjList=gd.subjects.filter(s=>s.name!=="창체"&&s.name!=="학교자율시간").map(s=>s.name);
+   const subjList=gd.subjects.filter(s=>s.name!=="창체").map(s=>s.name);
    if(!evalBuilder.subject||!subjList.includes(evalBuilder.subject))evalBuilder.subject=subjList[0]||"국어";
-   const domMap=bandMap[evalBuilder.subject]||{};
+   const isAutoSubj=(evalBuilder.subject==="학교자율시간");
+   const domMap=isAutoSubj?{"학교자율활동":[`[${g}자율] ${gd.autonomy.title||"학교자율시간"} 활동에 주도적으로 참여하고 산출물을 공유한다.`]}:(bandMap[evalBuilder.subject]||{});
    const domList=Object.keys(domMap);
    if(!evalBuilder.domain||!domList.includes(evalBuilder.domain))evalBuilder.domain=domList[0]||"핵심 영역";
    const stds=domMap[evalBuilder.domain]||[];
+   const guide=ASSESSMENT_GUIDE_BY_SUBJECT[evalBuilder.subject]||{methods:["서술·논술형","실기","관찰평가","토의·토론","포트폴리오","자기·동료평가"],note:"정규 수업 시간 내 학생의 참여 과정과 산출물로 평가하고 구체적 피드백 제공"};
 
-   // 경운초 실제 단원 DB + 현재 학년 진도표 단원 병합
    const dbUnits=(GYEONGUN_UNITS_DB[g]&&GYEONGUN_UNITS_DB[g][evalBuilder.subject])||[];
    const progUnits=[...new Set([...(curClassSem(curClass(),1).progress||[]),...(curClassSem(curClass(),2).progress||[])]
     .filter(p=>!p.excess&&p.subject===evalBuilder.subject&&p.unit).map(p=>p.unit))];
    const allUnits=[...new Set([...dbUnits,...progUnits])];
-   const methods=["서술형","실기","관찰","토의·토론","실험·실습","구술","보고서","포트폴리오","자기·동료평가"];
    const months=["3월","4월","5월","6월","7월","9월","10월","11월","12월"];
+   const is3=(evalBuilder.scale==="3");
 
    return `
    <div style="margin-bottom:10px">
-    <div class="small" style="font-weight:800;margin-bottom:4px">① 교과 선택</div>
+    <div class="small" style="font-weight:800;margin-bottom:4px">① 교과 선택 (3~6학년 학교자율시간 포함)</div>
     <div class="inline-row" style="gap:5px">
      ${subjList.map(s=>`<button type="button" class="btn sm ${evalBuilder.subject===s?"navy":"sub"}" data-eb-subj="${esc(s)}">${esc(s)}</button>`).join("")}
     </div>
+    <div class="small" style="margin-top:5px;color:var(--navy-d)"><b>[${esc(evalBuilder.subject)} 평가·피드백 유의사항]</b> ${esc(guide.note)}</div>
    </div>
 
    <div style="margin-bottom:10px">
@@ -4086,7 +4206,7 @@ function renderManageTab(){
 
    <div style="margin-bottom:10px">
     <div class="small" style="font-weight:800;margin-bottom:4px">④ 2022 개정 성취기준 원문 체크 (복수 선택 가능 — 원문 그대로 반영)</div>
-    <div class="log" style="max-height:210px;background:#fff;margin-top:0">
+    <div class="log" style="max-height:200px;background:#fff;margin-top:0">
      ${stds.map((st,i)=>`<label style="display:flex;align-items:flex-start;gap:8px;margin:5px 0;font-weight:500;font-size:13.5px;cursor:pointer">
       <input type="checkbox" data-eb-std="${i}" ${evalBuilder.selectedStds.includes(st)?"checked":""} style="margin-top:2px;flex:none">
       <span>${esc(st)}</span>
@@ -4096,39 +4216,69 @@ function renderManageTab(){
 
    <div class="grid2" style="margin-bottom:10px">
     <div>
-     <div class="small" style="font-weight:800;margin-bottom:4px">⑤ 평가 방법 클릭 (복수 선택)</div>
+     <div class="small" style="font-weight:800;margin-bottom:4px">⑤ ${esc(evalBuilder.subject)} 권장 과정중심평가 방법 클릭 (과제형 금지)</div>
      <div class="inline-row" style="gap:4px">
-      ${methods.map(m=>`<button type="button" class="btn sm ${evalBuilder.methods.includes(m)?"navy":"sub"}" style="min-height:28px;font-size:12.5px" data-eb-method="${esc(m)}">${esc(m)}</button>`).join("")}
+      ${guide.methods.map(m=>`<button type="button" class="btn sm ${evalBuilder.methods.includes(m)?"navy":"sub"}" style="min-height:28px;font-size:12.5px" data-eb-method="${esc(m)}">${esc(m)}</button>`).join("")}
      </div>
     </div>
     <div>
-     <div class="small" style="font-weight:800;margin-bottom:4px">⑥ 학기 · 평가 시기 클릭</div>
-     <div class="inline-row" style="gap:4px">
+     <div class="small" style="font-weight:800;margin-bottom:4px">⑥ 학기 · 시기 · 성취수준 단계 선택</div>
+     <div class="inline-row" style="gap:4px;margin-bottom:5px">
       <button type="button" class="btn sm ${evalBuilder.sem==="1학기"?"navy":"sub"}" data-eb-sem="1학기">1학기</button>
       <button type="button" class="btn sm ${evalBuilder.sem==="2학기"?"navy":"sub"}" data-eb-sem="2학기">2학기</button>
-      ${months.map(mo=>`<button type="button" class="btn sm ${evalBuilder.timing===mo?"":"sub"}" style="min-height:28px;font-size:12px;padding:2px 7px" data-eb-timing="${mo}">${mo}</button>`).join("")}
+      <button type="button" class="btn sm ${!is3?"good":"sub"}" data-eb-scale="4">4단계(매우잘함~노력요함)</button>
+      <button type="button" class="btn sm ${is3?"good":"sub"}" data-eb-scale="3">3단계(1~2학년 권장)</button>
+     </div>
+     <div class="inline-row" style="gap:4px">
+      ${months.map(mo=>`<button type="button" class="btn sm ${evalBuilder.timing===mo?"":"sub"}" style="min-height:26px;font-size:12px;padding:2px 7px" data-eb-timing="${mo}">${mo}</button>`).join("")}
      </div>
     </div>
    </div>
 
-   <div class="inline-row" style="margin-bottom:12px;gap:8px">
-    <input id="ebElementInp" value="${esc(evalBuilder.element||"")}" placeholder="평가요소 (비우면 선택한 성취기준 원문 핵심 자동 사용)" style="flex:1;min-width:220px;min-height:36px">
-    <button type="button" class="btn" id="ebAddBtn">+ 선택한 영역·단원 수행평가 추가</button>
+   <div style="background:#fff;border:1px solid var(--line);border-radius:10px;padding:10px 12px;margin-bottom:12px">
+    <div class="flex-between" style="margin-bottom:8px">
+     <b class="small" style="color:var(--navy-d)">⑦ 평가요소 및 성취수준(${is3?"3단계":"4단계"} 평가기준) — 공시 표준 필수 항목</b>
+     <div class="inline-row" style="gap:5px">
+      <button type="button" class="btn sm sub" id="ebAutoRubricBtn">원문 기반 자동 채우기 (오프라인)</button>
+      <button type="button" class="btn sm navy" id="ebAiRubricBtn" ${geminiBusy?"disabled":""}>${geminiBusy?"생성 중…":"원문 기반 AI 다듬기"}</button>
+     </div>
+    </div>
+    <label style="margin-top:0">평가요소</label>
+    <input id="ebElementInp" value="${esc(evalBuilder.element||"")}" placeholder="예: • 토론 절차·규칙 준수  • 타당한 이유와 근거 제시" style="min-height:34px;margin-bottom:6px">
+    <div class="grid2" style="gap:8px">
+     <div><label style="margin:2px 0">매우 잘함</label><input id="ebLvVery" value="${esc(evalBuilder.levels.very||"")}" placeholder="매우 잘함 도달 기준" style="min-height:32px;font-size:13px"></div>
+     <div><label style="margin:2px 0">잘함</label><input id="ebLvGood" value="${esc(evalBuilder.levels.good||"")}" placeholder="잘함 도달 기준" style="min-height:32px;font-size:13px"></div>
+     ${!is3?`<div><label style="margin:2px 0">보통</label><input id="ebLvNormal" value="${esc(evalBuilder.levels.normal||"")}" placeholder="보통 도달 기준" style="min-height:32px;font-size:13px"></div>`:""}
+     <div><label style="margin:2px 0">노력 요함</label><input id="ebLvEffort" value="${esc(evalBuilder.levels.effort||"")}" placeholder="노력 요함 도달 기준" style="min-height:32px;font-size:13px"></div>
+    </div>
+    <div style="margin-top:10px;text-align:right">
+     <button type="button" class="btn" id="ebAddBtn">+ 선택한 영역·단원 과정중심 수행평가 추가</button>
+    </div>
    </div>`;
   })()}
 
-  <h3 style="margin-top:16px">${g}학년 영역별 과정중심 수행평가 계획 목록 (${(doc.evaluations||[]).length}건)</h3>
+  <h3 style="margin-top:14px">${g}학년 영역별 과정중심 수행평가 계획 목록 (${(doc.evaluations||[]).length}건)</h3>
   <div class="tbl-wrap"><table>
-   <thead><tr><th>교과</th><th>학기</th><th>영역</th><th>단원</th><th>성취기준 (2022 원문) · 평가요소</th><th>평가방법</th><th>시기</th><th>삭제</th></tr></thead>
+   <thead><tr><th>교과</th><th>학기</th><th>영역</th><th>단원</th><th>성취기준(2022 원문) · 평가요소</th><th>평가방법</th><th>시기</th><th>평가기준 (성취수준)</th><th>삭제</th></tr></thead>
    <tbody>
-    ${(doc.evaluations||[]).map((e,i)=>`<tr>
-     <td><b>${esc(e.subject)}</b></td><td>${esc(e.sem)}</td>
-     <td><span class="pill info">${esc(e.domain||"핵심영역")}</span></td>
-     <td class="left">${esc(e.unit||"-")}</td>
-     <td class="left">${esc(e.standard)}${e.element?`<div class="small" style="margin-top:2px;color:var(--navy)">▶ 평가요소: ${esc(e.element)}</div>`:""}</td>
-     <td>${esc(e.method)}</td><td>${esc(e.timing||"수시")}</td>
-     <td><button type="button" class="btn sm sub" data-del-evplan="${i}">삭제</button></td>
-    </tr>`).join("")||'<tr><td colspan="8">위에서 교과·영역·단원·성취기준을 클릭해 수행평가를 추가하세요.</td></tr>'}
+    ${(doc.evaluations||[]).map((e,i)=>{
+     const lv=e.levels||{};
+     const lvHtml=[
+      lv.very?`<b>매우 잘함:</b> ${esc(lv.very)}`:"",
+      lv.good?`<b>잘함:</b> ${esc(lv.good)}`:"",
+      lv.normal?`<b>보통:</b> ${esc(lv.normal)}`:"",
+      lv.effort?`<b>노력 요함:</b> ${esc(lv.effort)}`:""
+     ].filter(Boolean).join("<br>");
+     return `<tr>
+      <td><b>${esc(e.subject)}</b></td><td>${esc(e.sem)}</td>
+      <td><span class="pill info">${esc(e.domain||"핵심영역")}</span></td>
+      <td class="left">${esc(e.unit||"-")}</td>
+      <td class="left">${esc(e.standard)}${e.element?`<div class="small" style="margin-top:3px;color:var(--navy)">${esc(e.element)}</div>`:""}</td>
+      <td>${esc(e.method)}</td><td>${esc(e.timing||"수시")}</td>
+      <td class="left small" style="min-width:220px;line-height:1.4">${lvHtml||"-"}</td>
+      <td><button type="button" class="btn sm sub" data-del-evplan="${i}">삭제</button></td>
+     </tr>`;
+    }).join("")||'<tr><td colspan="9">위에서 교과·영역·단원·성취기준을 클릭해 수행평가를 추가하세요.</td></tr>'}
    </tbody>
   </table></div>
  </div>
@@ -4346,7 +4496,7 @@ const TAB_RENDERERS=[
  renderOperationTab, renderManageTab, renderCheckTab, renderExportTab
 ];
 let selectedExportGrades=["1","2","3","4","5","6"];
-let evalBuilder={subject:"국어",domain:"",unit:"",selectedStds:[],methods:["서술형","관찰"],sem:"1학기",timing:"4월",element:""};
+let evalBuilder={subject:"국어",domain:"",unit:"",selectedStds:[],methods:["서술·논술형","관찰평가"],sem:"1학기",timing:"4월",element:"",scale:"4",levels:{very:"",good:"",normal:"",effort:""}};
 
 let toastHtml="";
 function showToast(msg,kind="ok"){
@@ -4370,6 +4520,9 @@ function switchGrade(g){
  const gd=S.grades[g];
  if(gd.subjects.length)progSubject=gd.subjects[0].name;
  curProjectId=gd.projects.length?gd.projects[0].id:1;
+ evalBuilder.scale=(+g<=2)?"3":"4";
+ evalBuilder.domain="";evalBuilder.unit="";evalBuilder.selectedStds=[];
+ evalBuilder.element="";evalBuilder.levels={very:"",good:"",normal:"",effort:""};
  save();render();
 }
 
@@ -5016,21 +5169,40 @@ function bindAll(){
   save();render();
  };
  $$("[data-del-ft]").forEach(b=>b.onclick=()=>{curGradeObj().curriculumDoc.fieldTrips.splice(+b.dataset.delFt,1);save();render();});
- // 6단계 원클릭 영역별 수행평가 빌더 (할루시네이션 0% — 2022 원문 기반)
+ // 6단계 원클릭 영역별 수행평가 빌더 (할루시네이션 0% — 2022 원문 · 초등 과정중심평가 지침)
  $$("[data-eb-subj]").forEach(b=>b.onclick=()=>{
-  evalBuilder.subject=b.dataset.ebSubj;evalBuilder.domain="";evalBuilder.unit="";evalBuilder.selectedStds=[];render();
+  const subj=b.dataset.ebSubj;
+  evalBuilder.subject=subj;evalBuilder.domain="";evalBuilder.unit="";evalBuilder.selectedStds=[];
+  evalBuilder.element="";evalBuilder.levels={very:"",good:"",normal:"",effort:""};
+  const guide=ASSESSMENT_GUIDE_BY_SUBJECT[subj];
+  if(guide&&guide.methods&&guide.methods.length)evalBuilder.methods=guide.methods.slice(0,2);
+  render();
  });
  $$("[data-eb-dom]").forEach(b=>b.onclick=()=>{
-  evalBuilder.domain=b.dataset.ebDom;evalBuilder.selectedStds=[];render();
+  evalBuilder.domain=b.dataset.ebDom;evalBuilder.selectedStds=[];
+  evalBuilder.element="";evalBuilder.levels={very:"",good:"",normal:"",effort:""};
+  render();
  });
  $$("[data-eb-unit]").forEach(b=>b.onclick=()=>{
   evalBuilder.unit=b.dataset.ebUnit;render();
  });
  const ebUnitInp=$("#ebUnitInp");if(ebUnitInp)ebUnitInp.onchange=()=>{evalBuilder.unit=ebUnitInp.value;};
  const ebElemInp=$("#ebElementInp");if(ebElemInp)ebElemInp.onchange=()=>{evalBuilder.element=ebElemInp.value;};
+ const ebLvV=$("#ebLvVery");if(ebLvV)ebLvV.onchange=()=>{evalBuilder.levels.very=ebLvV.value;};
+ const ebLvG=$("#ebLvGood");if(ebLvG)ebLvG.onchange=()=>{evalBuilder.levels.good=ebLvG.value;};
+ const ebLvN=$("#ebLvNormal");if(ebLvN)ebLvN.onchange=()=>{evalBuilder.levels.normal=ebLvN.value;};
+ const ebLvE=$("#ebLvEffort");if(ebLvE)ebLvE.onchange=()=>{evalBuilder.levels.effort=ebLvE.value;};
+ $$("[data-eb-scale]").forEach(b=>b.onclick=()=>{
+  evalBuilder.scale=b.dataset.ebScale;
+  if(evalBuilder.scale==="3")evalBuilder.levels.normal="";
+  render();
+ });
  $$("[data-eb-std]").forEach(cb=>cb.onchange=()=>{
-  const band=bandKeyOf(curGradeStr());
-  const stds=(STANDARDS_DB_2022[band]&&STANDARDS_DB_2022[band][evalBuilder.subject]&&STANDARDS_DB_2022[band][evalBuilder.subject][evalBuilder.domain])||[];
+  const g=curGradeStr(), gd=curGradeObj(), band=bandKeyOf(g);
+  const isAutoSubj=(evalBuilder.subject==="학교자율시간");
+  const stds=isAutoSubj
+   ?[`[${g}자율] ${gd.autonomy.title||"학교자율시간"} 활동에 주도적으로 참여하고 산출물을 공유한다.`]
+   :((STANDARDS_DB_2022[band]&&STANDARDS_DB_2022[band][evalBuilder.subject]&&STANDARDS_DB_2022[band][evalBuilder.subject][evalBuilder.domain])||[]);
   const st=stds[+cb.dataset.ebStd];if(!st)return;
   if(cb.checked&&!evalBuilder.selectedStds.includes(st))evalBuilder.selectedStds.push(st);
   if(!cb.checked)evalBuilder.selectedStds=evalBuilder.selectedStds.filter(x=>x!==st);
@@ -5043,12 +5215,57 @@ function bindAll(){
  });
  $$("[data-eb-sem]").forEach(b=>b.onclick=()=>{evalBuilder.sem=b.dataset.ebSem;render();});
  $$("[data-eb-timing]").forEach(b=>b.onclick=()=>{evalBuilder.timing=b.dataset.ebTiming;render();});
+ const ebAutoRubric=$("#ebAutoRubricBtn");
+ if(ebAutoRubric)ebAutoRubric.onclick=()=>{
+  if(!evalBuilder.selectedStds.length){showToast("⚠ 먼저 ④ 2022 개정 성취기준 원문을 1개 이상 체크해 주세요.","warn");return;}
+  const res=buildRuleRubricFromStandard(evalBuilder.selectedStds[0],evalBuilder.scale);
+  const lv=res.levels||{};
+  evalBuilder.element=res.element||"";
+  evalBuilder.levels={very:lv.very||"",good:lv.good||"",normal:lv.normal||"",effort:lv.effort||""};
+  showToast(`✔ 선택한 성취기준 원문 기반 ${evalBuilder.scale}단계 성취수준을 자동 생성했습니다.`,"ok");
+  render();
+ };
+ const ebAiRubric=$("#ebAiRubricBtn");
+ if(ebAiRubric)ebAiRubric.onclick=async()=>{
+  if(!geminiKey()){modalState={type:"api"};render();return;}
+  if(!evalBuilder.selectedStds.length){showToast("⚠ 먼저 ④ 2022 개정 성취기준 원문을 1개 이상 체크해 주세요.","warn");return;}
+  const unit=($("#ebUnitInp")?.value||evalBuilder.unit||"").trim();
+  geminiBusy=true;render();
+  try{
+   const res=await generateRubricWithGemini(evalBuilder.subject,evalBuilder.domain,unit,evalBuilder.selectedStds.join(" / "),evalBuilder.scale);
+   const lv=res.levels||{};
+   if(res.element)evalBuilder.element=res.element;
+   evalBuilder.levels={
+    very:lv.very||evalBuilder.levels.very,
+    good:lv.good||evalBuilder.levels.good,
+    normal:evalBuilder.scale==="3"?"":(lv.normal||evalBuilder.levels.normal),
+    effort:lv.effort||evalBuilder.levels.effort
+   };
+   showToast("✔ 성취기준 원문 범위 내에서 AI가 평가요소·성취수준을 다듬었습니다.","ok");
+  }catch(e){
+   showToast("⚠ AI 성취수준 생성 실패: "+e.message,"err");
+  }finally{
+   geminiBusy=false;render();
+  }
+ };
  const ebAdd=$("#ebAddBtn");
  if(ebAdd)ebAdd.onclick=()=>{
   const unit=($("#ebUnitInp")?.value||evalBuilder.unit||"").trim();
-  const element=($("#ebElementInp")?.value||evalBuilder.element||"").trim();
+  let element=($("#ebElementInp")?.value||evalBuilder.element||"").trim();
   if(!evalBuilder.selectedStds.length){showToast("⚠ ④ 실제 2022 개정 성취기준 원문을 1개 이상 체크해 주세요.","warn");return;}
-  const method=evalBuilder.methods.length?evalBuilder.methods.join("·"):"관찰·서술형";
+  let lv={
+   very:($("#ebLvVery")?.value||evalBuilder.levels.very||"").trim(),
+   good:($("#ebLvGood")?.value||evalBuilder.levels.good||"").trim(),
+   normal:evalBuilder.scale==="3"?"":($("#ebLvNormal")?.value||evalBuilder.levels.normal||"").trim(),
+   effort:($("#ebLvEffort")?.value||evalBuilder.levels.effort||"").trim()
+  };
+  if(!lv.very&&!lv.good&&!lv.effort){
+   const auto=buildRuleRubricFromStandard(evalBuilder.selectedStds[0],evalBuilder.scale);
+   const alv=auto.levels||{};
+   if(!element)element=auto.element||"";
+   lv={very:alv.very||"",good:alv.good||"",normal:alv.normal||"",effort:alv.effort||""};
+  }
+  const method=evalBuilder.methods.length?evalBuilder.methods.join("·"):"관찰평가·서술·논술형";
   curGradeObj().curriculumDoc.evaluations.push({
    subject:evalBuilder.subject,
    sem:evalBuilder.sem,
@@ -5057,11 +5274,13 @@ function bindAll(){
    standard:evalBuilder.selectedStds.join(" / "),
    element,
    method,
-   timing:evalBuilder.timing||"수시"
+   timing:evalBuilder.timing||"수시",
+   scale:evalBuilder.scale,
+   levels:lv
   });
-  evalBuilder.selectedStds=[];evalBuilder.element="";
+  evalBuilder.selectedStds=[];evalBuilder.element="";evalBuilder.levels={very:"",good:"",normal:"",effort:""};
   S.sample=false;save();
-  showToast(`✔ ${evalBuilder.subject} [${evalBuilder.domain}] 영역 수행평가를 추가했습니다.`,"ok");
+  showToast(`✔ ${evalBuilder.subject} [${evalBuilder.domain}] 영역 과정중심 수행평가(${evalBuilder.scale}단계)를 추가했습니다.`,"ok");
   render();
  };
  $$("[data-del-evplan]").forEach(b=>b.onclick=()=>{curGradeObj().curriculumDoc.evaluations.splice(+b.dataset.delEvplan,1);save();render();});

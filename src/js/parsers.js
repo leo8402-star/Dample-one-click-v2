@@ -96,6 +96,56 @@ ${sp.schema}`;
  return callGemini(prompt,{json:true,temperature:0.6});
 }
 
+/* 실제 2022 성취기준 원문 기반 4단계/3단계 성취수준 초안 생성 (할루시네이션 0% — 원문 그대로 활용) */
+function buildRuleRubricFromStandard(stdText,scale){
+ const clean=String(stdText||"").replace(/\[[246][가-힣]{1,3}\d{2}-\d{2}\]\s*/g,"").replace(/\.$/,"").trim();
+ const core=clean.length>56?clean.slice(0,56)+"…":clean;
+ const elem=`• ${core}`;
+ if(scale==="3"){
+  return {
+   element:elem,
+   levels:{
+    very:`${core} 활동을 스스로 구체적이고 정확하게 수행하며 모범을 보임.`,
+    good:`${core} 활동의 핵심 내용을 이해하고 대체로 잘 수행함.`,
+    effort:`교사나 친구의 안내를 받아 ${core} 활동에 참여하며 기초 내용을 수행하려 노력함.`
+   }
+  };
+ }
+ return {
+  element:elem,
+  levels:{
+   very:`${core} 활동을 구체적이고 논리적으로 수행하며 관련 문제를 주도적으로 해결함.`,
+   good:`${core} 활동의 핵심 내용을 이해하고 적절하게 수행함.`,
+   normal:`${core} 활동의 기본 내용을 파악하고 안내에 따라 간단히 수행함.`,
+   effort:`교사나 동료의 도움을 받아 ${core} 활동의 기초적인 부분에 참여함.`
+  }
+ };
+}
+
+async function generateRubricWithGemini(subject,domain,unit,stdText,scale){
+ const g=curGradeStr();
+ const is3=(scale==="3");
+ const schema=is3
+  ?'{"element":"• 평가요소1\\n• 평가요소2","very":"매우 잘함 기준 1문장","good":"잘함 기준 1문장","effort":"노력 요함 기준 1문장"}'
+  :'{"element":"• 평가요소1\\n• 평가요소2","very":"매우 잘함 기준 1문장","good":"잘함 기준 1문장","normal":"보통 기준 1문장","effort":"노력 요함 기준 1문장"}';
+ const prompt=`당신은 대한민국 초등학교 2022 개정 과정중심평가 전문가입니다.
+대상: 초등학교 ${g}학년 ${subject} (${domain} 영역 / 단원: ${unit||"해당 단원"})
+실제 2022 성취기준 원문: ${stdText}
+규칙:
+- 반드시 위 성취기준 원문의 범위 안에서만 작성하세요 (선행학습·없는 내용 절대 금지).
+- 과제형(숙제) 표현 금지, 정규 수업 시간 내 참여·과정·산출물 중심으로 작성하세요.
+- 점수·등급·석차 표현 금지, 각 단계는 공시용 평가계획표 길이(25~55자, '~함.' 종결체)로 작성하세요.
+- 설명 없이 아래 JSON만 출력하세요:
+${schema}`;
+ const r=await callGemini(prompt,{json:true,temperature:0.4});
+ return {
+  element:r.element||"",
+  levels:is3
+   ?{very:r.very||"",good:r.good||"",effort:r.effort||""}
+   :{very:r.very||"",good:r.good||"",normal:r.normal||"",effort:r.effort||""}
+ };
+}
+
 async function inflateBytes(bytes,format){
  const stream=new Blob([bytes]).stream().pipeThrough(new DecompressionStream(format));
  return new Uint8Array(await new Response(stream).arrayBuffer());

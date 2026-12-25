@@ -2,6 +2,7 @@
 const DOC_CATALOG=[
  {id:"eval",label:"전교 교육과정 편성·시수·오류점검 총괄표 (1~6학년)",landscape:true,group:"학교 전체"},
  {id:"curriculum",label:"학년 교육과정 편성·운영 계획 (Ⅰ~Ⅴ장 전체)",landscape:false,group:"학년 교육과정"},
+ {id:"assessment",label:"학기별 교과학습 평가계획서 (학교알리미 공시 표준)",landscape:true,group:"학년 교육과정"},
  {id:"plan",label:"학년·학년군 시수 편성표 (자율화 증감율)",landscape:true,group:"편성·학사"},
  {id:"events",label:"연간 학사일정 및 단축·연장수업표",landscape:false,group:"편성·학사"},
  {id:"classes",label:"학년·전교 학급별 기초시간표",landscape:true,group:"시간표·전담"},
@@ -372,16 +373,27 @@ function docCurriculum5ChHtml(grade){
   ${docProjectsHtml(grade)}
 
   <h2 class="page-break">Ⅴ. 역량기반 과정중심 평가</h2>
-  <h3>1. 교과 평가의 실제</h3>
-  <table><thead><tr><th>평가 내용</th><th>대상</th><th>시기</th><th>평가 방법</th></tr></thead><tbody>
-   <tr><td><b>수시평가</b></td><td>${grade}학년 전체</td><td>연중</td><td class="left">차시별 형성평가 및 결손 학습 보완을 통한 학습력 신장</td></tr>
-   <tr><td><b>과정중심 수행평가</b></td><td>${grade}학년 전체</td><td>연중</td><td class="left">서술·논술·구술·토론·실기·실험·실습·포트폴리오 등 다양한 평가</td></tr>
+  <h3>1. 초등 과정중심평가 기본 방침 (2022 개정 · 교육청 평가 지침)</h3>
+  <table><thead><tr><th>구분</th><th>운영 원칙 및 세부 내용</th></tr></thead><tbody>
+   <tr><td><b>수시·과정중심 평가</b></td><td class="left">일제식 지필평가를 지양하고, 정규 수업 시간 내 학생의 학습 과정과 성장을 확인하는 과정중심 수행평가를 실시한다. (<b>과제형·숙제형 수행평가 금지</b>)</td></tr>
+   <tr><td><b>성취수준·서술형 기록</b></td><td class="left">점수·등급·석차를 산출하지 않으며, 성취기준 도달 정도(${+grade<=2?"3단계(매우 잘함/잘함/노력 요함)":"4단계(매우 잘함/잘함/보통/노력 요함)"})와 문장 서술형으로 기록·피드백한다.${+grade<=2?" 1~2학년 바른·슬기로운·즐거운 생활은 통합하여 기록한다.":" 3~6학년 학교자율시간도 평가계획에 포함하여 운영한다."}</td></tr>
+   <tr><td><b>생성형 AI 활용 기준</b></td><td class="left">수업·평가 중 생성형 AI 활용 시 허용 범위·출처 표기 규칙을 사전 안내하며, 학생 개인정보를 입력하지 않고 AI 탐지기 결과만으로 부정행위를 단정하지 않는다.</td></tr>
   </tbody></table>
   <h3>2. 교과 영역별 과정중심 수행평가 계획</h3>
-  <table><thead><tr><th>교과</th><th>학기</th><th>영역</th><th>단원</th><th>성취기준(2022 원문) · 평가요소</th><th>평가방법</th><th>시기</th></tr></thead><tbody>
-  ${(doc.evaluations||[]).map(e=>`<tr><td><b>${esc(e.subject)}</b></td><td>${esc(e.sem)}</td><td>${esc(e.domain||"")}</td><td class="left">${esc(e.unit||"-")}</td><td class="left">${esc(e.standard)}${e.element?`<br>▶ ${esc(e.element)}`:""}</td><td>${esc(e.method)}</td><td>${esc(e.timing||"수시")}</td></tr>`).join("")||'<tr><td colspan="7">등록된 평가계획이 없습니다.</td></tr>'}
+  <table><thead><tr><th>교과</th><th>학기</th><th>영역</th><th>단원(주제)</th><th>성취기준(2022 원문) · 평가요소</th><th>평가방법</th><th>시기</th><th>평가기준 (성취수준)</th></tr></thead><tbody>
+  ${(doc.evaluations||[]).map(e=>{
+   const lv=e.levels||{};
+   const lvTxt=[lv.very?`[매우 잘함] ${esc(lv.very)}`:"",lv.good?`[잘함] ${esc(lv.good)}`:"",lv.normal?`[보통] ${esc(lv.normal)}`:"",lv.effort?`[노력 요함] ${esc(lv.effort)}`:""].filter(Boolean).join("<br>");
+   return `<tr><td><b>${esc(e.subject)}</b></td><td>${esc(e.sem)}</td><td>${esc(e.domain||"")}</td><td class="left">${esc(e.unit||"-")}</td><td class="left">${esc(e.standard)}${e.element?`<br>▶ ${esc(e.element)}`:""}</td><td>${esc(e.method)}</td><td>${esc(e.timing||"수시")}</td><td class="left">${lvTxt||"-"}</td></tr>`;
+  }).join("")||'<tr><td colspan="8">등록된 평가계획이 없습니다.</td></tr>'}
   </tbody></table>
-  <h3>3. 창의적 체험활동 평가 계획</h3>
+  <h3>3. 결시자(미응시자) · 전입생 · 이의신청 처리 기준</h3>
+  <ul>
+   <li><b>결시자(미응시자) 처리:</b> 질병·출석인정 결석 등으로 평가에 참여하지 못한 학생은 가급적 동일 학기 내 별도 일시를 정하여 보충 평가 기회를 부여한다. 장기 결석 등으로 평가가 불가능한 경우 학교 학업성적관리규정에 따라 처리한다.</li>
+   <li><b>전입생 처리:</b> 전입 전 학교에서 이미 평가를 실시한 영역은 전입교의 성취수준 기준에 준하여 인정하거나, 미실시 영역에 한하여 별도 평가 기회를 부여한다.</li>
+   <li><b>이의신청 절차:</b> 학생·학부모가 평가 결과에 이의가 있는 경우 통지일로부터 5일(공휴일 제외) 이내에 담임교사 또는 교과전담교사에게 이의신청할 수 있으며, 학교 학업성적관리위원회의 심의를 거쳐 결과를 회신한다.</li>
+  </ul>
+  <h3>4. 창의적 체험활동 평가 계획</h3>
   <table><thead><tr><th>영역</th><th>대상</th><th>평가 요소</th><th>평가 내용</th><th>평가 방법</th></tr></thead><tbody>
    <tr><td><b>자율·자치활동</b></td><td>${grade}학년</td><td class="left">자치적응 · 창의주제활동 · 봉사연계활동</td><td class="left">기본생활습관, 학급자치 참여도, 공동체 배려 실천</td><td>관찰법, 체크리스트, 활동기록</td></tr>
    <tr><td><b>동아리활동</b></td><td>${grade}학년</td><td class="left">학술·문화·예술·스포츠·여가활동</td><td class="left">자발적 참여도, 창의성, 협동심, 소질 계발</td><td>관찰법, 실기·작품, 포트폴리오</td></tr>
@@ -393,11 +405,41 @@ function docCurriculum5ChHtml(grade){
    <tr><td><b>열성도</b></td><td class="left">활동에 대한 책임감, 실천에 있어서의 지속성, 능동성 및 창의성</td></tr>
    <tr><td><b>활동실적</b></td><td class="left">창의적 체험활동 실적을 통해 종합적으로 이루어 낸 결과 및 성장 정도</td></tr>
   </tbody></table>
-  <h3>4. 행동특성 및 종합의견</h3>
+  <h3>5. 행동특성 및 종합의견</h3>
   <ul>
    <li>수시로 관찰하여 누가 기록된 행동특성을 바탕으로 총체적으로 학생을 이해할 수 있는 종합의견을 담임교사가 문장으로 입력한다.</li>
    <li>장점과 단점은 누가 기록된 사실에 근거하여 입력하되, 단점을 입력하는 경우에는 변화 가능성과 함께 작성한다.</li>
   </ul>`;
+}
+
+function docAssessmentPlanHtml(grade){
+ grade=String(grade||curGradeStr());
+ const gd=S.grades[grade], doc=gd.curriculumDoc;
+ const evals=doc.evaluations||[];
+ const scaleDesc=+grade<=2?"3단계 (매우 잘함 / 잘함 / 노력 요함)":"4단계 (매우 잘함 / 잘함 / 보통 / 노력 요함)";
+ return `<h1>${esc(S.school.name||"초등학교")} ${S.school.year}학년도 ${grade}학년 교과학습 평가계획서</h1>
+  <p style="text-align:center">적용 교육과정: 2022 개정 교육과정 · 성취수준 체계: ${scaleDesc} · 학교알리미 공시 표준 양식</p>
+  <h2>1. ${grade}학년 교과학습 평가 기본 방침</h2>
+  <table><thead><tr><th>영역</th><th>운영 지침 (초등 과정중심평가 · 훈령 제555호 기준)</th></tr></thead><tbody>
+   <tr><td><b>정규 수업 내 수행평가</b></td><td class="left">일제식 지필평가를 지양하고 정규 수업 시간 중 학생의 학습 과정과 성장을 관찰·평가한다. 가정에서 수행하는 <b>과제형(숙제형) 수행평가는 금지</b>한다.</td></tr>
+   <tr><td><b>점수·석차 미산출</b></td><td class="left">교과별 점수·등급·석차를 산출하지 않으며, 성취기준 도달 정도(${scaleDesc})와 구체적 성장 피드백을 문장 서술형으로 기록한다.</td></tr>
+   <tr><td><b>학년군 특이사항</b></td><td class="left">${+grade<=2?"1~2학년 바른 생활·슬기로운 생활·즐거운 생활은 교과 특성을 살려 통합적으로 평가·기록한다.":"3~6학년 학교자율시간 운영 과목·활동도 평가계획에 포함하여 학생의 참여와 성장을 문장으로 기록한다."}</td></tr>
+   <tr><td><b>생성형 AI 활용 가이드라인</b></td><td class="left">수업·평가에서 생성형 AI를 활용하는 경우 허용 범위와 출처 표기 규칙을 사전 안내하며, 학생 개인정보를 입력하지 않고 AI 탐지기 결과만으로 부정행위를 단정하지 않는다.</td></tr>
+  </tbody></table>
+  <h2>2. 교과 영역별 과정중심 수행평가 세부 계획 (${evals.length}건)</h2>
+  <table><thead><tr><th>교과</th><th>학기</th><th>영역</th><th>단원(주제)</th><th>성취기준 (2022 개정 원문)</th><th>평가요소</th><th>평가방법</th><th>시기</th><th>평가기준 (성취수준)</th></tr></thead><tbody>
+  ${evals.map(e=>{
+   const lv=e.levels||{};
+   const lvTxt=[lv.very?`[매우 잘함] ${esc(lv.very)}`:"",lv.good?`[잘함] ${esc(lv.good)}`:"",lv.normal?`[보통] ${esc(lv.normal)}`:"",lv.effort?`[노력 요함] ${esc(lv.effort)}`:""].filter(Boolean).join("<br>");
+   return `<tr><td><b>${esc(e.subject)}</b></td><td>${esc(e.sem)}</td><td>${esc(e.domain||"")}</td><td class="left">${esc(e.unit||"-")}</td><td class="left">${esc(e.standard)}</td><td class="left">${esc(e.element||"-")}</td><td>${esc(e.method)}</td><td>${esc(e.timing||"수시")}</td><td class="left">${lvTxt||"-"}</td></tr>`;
+  }).join("")||'<tr><td colspan="9">등록된 평가계획이 없습니다. 6단계 수행평가 빌더에서 영역별 평가를 추가해 주세요.</td></tr>'}
+  </tbody></table>
+  <h2>3. 결시자(미응시자) · 전입생 · 이의신청 처리 기준</h2>
+  <table><thead><tr><th>구분</th><th>처리 기준 (학교 학업성적관리규정 준용)</th></tr></thead><tbody>
+   <tr><td><b>결시자(미응시자)</b></td><td class="left">질병·출석인정 결석 등으로 평가에 참여하지 못한 학생에게는 가급적 동일 학기 내 별도 일시를 정하여 보충 평가 기회를 부여한다. 장기 결석 등으로 평가가 어려운 경우 학업성적관리규정에 따라 처리한다.</td></tr>
+   <tr><td><b>전입생</b></td><td class="left">전입 전 학교에서 이미 평가를 실시한 영역은 본교 성취수준 기준에 준하여 인정하고, 미실시 영역은 별도 평가 기회를 부여한다.</td></tr>
+   <tr><td><b>이의신청 및 확인</b></td><td class="left">평가 결과 통지일로부터 5일(공휴일 제외) 이내에 학생·학부모가 담임교사 또는 전담교사에게 이의신청할 수 있으며, 학업성적관리위원회 심의를 거쳐 결과를 회신한다.</td></tr>
+  </tbody></table>`;
 }
 
 function buildDocHtml(kind,opts={}){
@@ -405,6 +447,7 @@ function buildDocHtml(kind,opts={}){
  switch(kind){
   case "eval":return docEvalHtml();
   case "curriculum":return docCurriculum5ChHtml(g);
+  case "assessment":return docAssessmentPlanHtml(g);
   case "plan":return `<h1>${esc(S.school.name)} ${g}학년 시수 편성표</h1>`+docPlanHtml(g);
   case "events":return `<h1>${esc(S.school.name)} ${S.school.year}학년도 학사일정</h1>`+docEventsHtml();
   case "classes":return `<h1>${esc(S.school.name)} 학급별 기초시간표</h1>`+docClassesHtml(opts.onlyGrade);
@@ -482,6 +525,7 @@ function triggerBlobDownload(name,blob){
 const CLEAN_FILE_PREFIX={
  eval:"전교교육과정_총괄표",
  curriculum:"학년교육과정_전체",
+ assessment:"교과학습_평가계획서",
  plan:"시수편성표",
  events:"연간학사일정",
  classes:"학급별_기초시간표",
