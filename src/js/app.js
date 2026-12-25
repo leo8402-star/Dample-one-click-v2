@@ -4,7 +4,7 @@ const TAB_RENDERERS=[
  renderOperationTab, renderManageTab, renderCheckTab, renderExportTab
 ];
 let selectedExportGrades=["1","2","3","4","5","6"];
-let evalBuilder={subject:"국어",domain:"",unit:"",selectedStds:[],methods:["서술·논술형","관찰평가"],sem:"1학기",timing:"4월",element:"",scale:"4",levels:{very:"",good:"",normal:"",effort:""}};
+let evalBuilder={subject:"국어",domain:"",unit:"",selectedStds:[],methods:["서술·논술형","관찰평가"],sem:"1학기",timing:"4월",element:"",scale:"3",levels:{very:"",good:"",normal:"",effort:""}};
 
 let toastHtml="";
 function showToast(msg,kind="ok"){
@@ -28,7 +28,7 @@ function switchGrade(g){
  const gd=S.grades[g];
  if(gd.subjects.length)progSubject=gd.subjects[0].name;
  curProjectId=gd.projects.length?gd.projects[0].id:1;
- evalBuilder.scale=(+g<=2)?"3":"4";
+ evalBuilder.scale="3";
  evalBuilder.domain="";evalBuilder.unit="";evalBuilder.selectedStds=[];
  evalBuilder.element="";evalBuilder.levels={very:"",good:"",normal:"",effort:""};
  save();render();

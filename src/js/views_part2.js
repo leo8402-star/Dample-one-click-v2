@@ -359,8 +359,8 @@ function renderManageTab(){
      <div class="inline-row" style="gap:4px;margin-bottom:5px">
       <button type="button" class="btn sm ${evalBuilder.sem==="1학기"?"navy":"sub"}" data-eb-sem="1학기">1학기</button>
       <button type="button" class="btn sm ${evalBuilder.sem==="2학기"?"navy":"sub"}" data-eb-sem="2학기">2학기</button>
-      <button type="button" class="btn sm ${!is3?"good":"sub"}" data-eb-scale="4">4단계(매우잘함~노력요함)</button>
-      <button type="button" class="btn sm ${is3?"good":"sub"}" data-eb-scale="3">3단계(1~2학년 권장)</button>
+      <button type="button" class="btn sm ${is3?"good":"sub"}" data-eb-scale="3">3단계(매우잘함·잘함·노력요함 · 기본)</button>
+      <button type="button" class="btn sm ${!is3?"good":"sub"}" data-eb-scale="4">4단계(보통 포함)</button>
      </div>
      <div class="inline-row" style="gap:4px">
       ${months.map(mo=>`<button type="button" class="btn sm ${evalBuilder.timing===mo?"":"sub"}" style="min-height:26px;font-size:12px;padding:2px 7px" data-eb-timing="${mo}">${mo}</button>`).join("")}
