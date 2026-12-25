@@ -221,27 +221,36 @@ function createGradeObj(grade,isSample,schoolEvents,dayAdjustments,sem1Range,sem
    {id:2,title:`${gStr}학년 배움과 성장 융합 프로젝트`,target:30,term:"2학기",competency:"창의적 사고·소통",ids:[]}
   ]:[],
   curriculumDoc:{
+   slogan:isSample?`소통으로 공감하고 협력으로 문제를 해결하는 행복한 ${gStr}학년`:"",
+   boyCount:isSample?35:0,
+   girlCount:isSample?29:0,
    analysis:isSample?[
-    {cat:"학생 실태",status:`기초학습 습관이 형성되는 시기이며 체험·협력 활동 선호도가 높음`,implication:`배움 중심 프로젝트 및 과정중심평가 강화`},
-    {cat:"학부모·지역",status:`안전교육과 기초학력, 디지털 역량 교육에 대한 기대가 높음`,implication:`안전 51차시 내실화 및 학교자율시간 연계 운영`}
+    {cat:"학생(학습면)",status:`교과 내용의 추상화가 시작되며 학습 의욕은 높으나 자기주도적 학습 습관 정착이 필요함`,implication:`기초 학력 진단 맞춤형 보충 및 배움 공책 활용 메타인지 훈련 강화`},
+    {cat:"학생(생활면)",status:`스마트폰 사용 증가로 사이버 예절 지도가 필요하며, 규칙 준수와 자기 조절 능력이 발달 중인 시기임`,implication:`학급 자치 활동과 고운 말 쓰기를 통해 자율적 준법정신과 도덕성 함양`},
+    {cat:"학생(신체면)",status:`움직임이 커지고 활동량이 많아지는 반면, 일상 속 위험 상황 인지 및 안전 대처는 미숙함`,implication:`놀이·체육 활동 시 안전 수칙 습관화 및 안전 51차시 체험형 운영 강화`},
+    {cat:"학생(환경면)",status:`정서적 지지 및 가정 내 학습 지원 환경에 개인별 격차가 존재함`,implication:`심리적 안전망 구축 및 학교 중심의 완결형 교육과정 운영`},
+    {cat:"학부모",status:`맞벌이 가구 비율이 높고 기초학력·안전·디지털 역량 교육에 대한 학교 신뢰와 기대가 높음`,implication:`온라인 알림장·유연한 상담 창구로 소외 없는 교육 참여 보장`},
+    {cat:"교사",status:`학생 맞춤형 생활지도 역량과 에듀테크·교구 활용 수업 전문성을 보유함`,implication:`학년 공통 생활 협약 수립 및 일관된 협력적 학년 교육과정 운영`}
    ]:[],
    goals:isSample?[
-    "자존감을 바탕으로 건강한 생활 습관을 기르고 자기주도적 문제해결 능력을 키운다.",
-    "다양한 탐구·예술·신체 표현 활동을 통해 창의성과 심미적 감성을 기른다.",
-    "기본 규칙과 안전을 지키며 서로 존중하고 협력하는 민주시민 역량을 기른다."
-   ]:["","",""],
+    "통합적인 기초 학력을 정착시키고 지적 성장의 토대를 마련한다.",
+    "스스로 문제를 발견하고 해결하는 자기주도적 역량을 강화한다.",
+    "소통하며 함께 협력하여 과제를 수행하는 능력을 신장한다.",
+    "존중과 공감으로 공동체의 평화에 기여하는 성숙한 민주 시민 의식을 함양한다."
+   ]:["","","",""],
    priorities:isSample?[
-    {area:"기초학력·탐구",focus:"개념기반 탐구학습 및 배움 공책 정착",action:"단원 핵심 질문 중심 수업, 맞춤형 기초학력 보정"},
-    {area:"인성·안전",focus:"존중과 배려의 학급 공동체 및 안전 51차시 실천",action:"학급 자치회, 7대 안전교육 체험형 운영"},
-    {area:"특색·미래역량",focus:"학년 특색 동아리 및 디지털·생태 프로젝트",action:"학기별 30차시 융합 프로젝트 및 발표회 운영"}
+    {area:"교과",focus:"협력중심 프로젝트학습 활성화 · 자기주도적 학습 습관 형성",action:"① 교과 간 통합 설계를 통한 융합적 사고력 신장 ② 사회적 상호작용 중심의 협동적 탐구 문화 조성"},
+    {area:"창의적 체험활동",focus:"자율·자치 활동 · 동아리 활동 · 진로 활동",action:"① 학생 주도 학급 자치 문화 조성 ② 협력적 체험을 통한 소질 계발 ③ 미래 지향적 진로 설계 역량 강화"},
+    {area:"생활지도",focus:"존중과 공감의 회복적 생활교육 · 바른 언어·기본생활 습관 내면화",action:"① 관계 회복과 소통을 통한 평화 공동체 구현 ② 일상 실천을 통한 자율적 도덕성 및 인성 가치 내면화"}
    ]:[],
-   specialFeature:isSample?`${gStr}학년 특색: 배움의 즐거움을 나누는 생태·안전·디지털 협력 프로젝트`:"",
+   specialFeature:isSample?`협동 중심의 프로젝트 학습을 통한 소통과 협력의 공동체 가치 내면화\n공감과 배려의 회복적 생활교육을 통한 건강한 또래 관계 및 사회성 기르기`:"",
    fieldTrips:isSample?[
-    {seq:1,date:"2027-04-16",place:"지역 생태과학 체험관",theme:"자연 생태 탐구 및 안전 체험",hours:"6시간(자율·과학)",transport:"전세버스",buses:"2대"},
-    {seq:2,date:"2027-10-15",place:"전통문화 박물관",theme:"우리 고장 역사와 문화유산 이해",hours:"6시간(자율·사회)",transport:"전세버스",buses:"2대"}
+    {seq:1,date:"2027-04-16",place:"병암서원",theme:"어린이 선비가 되어요 — 선비정신 알고 생활 예절 익히기",hours:"자2, 체2, 도2 (자율2)",transport:"버스",buses:"학급별 1대"},
+    {seq:2,date:"2027-05-13",place:"서구청소년수련관",theme:"생존수영 — 생존을 위한 수영의 기초 익히기",hours:"체10",transport:"버스",buses:"학년별 1대"}
    ]:[],
    evaluations:isSample?subjects.filter(s=>s.name!=="창체"&&s.name!=="학교자율시간").slice(0,6).map(s=>({
-    subject:s.name,sem:"1학기",domain:"핵심 영역",standard:`[${gStr}학년 ${s.name}] 핵심 성취기준 도달 및 적용`,method:"서술형·실기·관찰평가",timing:"4~6월"
+    subject:s.name,sem:"1학기",domain:"핵심 영역",unit:"1단원",standard:`[${gStr}학년 ${s.name}] 핵심 성취기준 도달 및 적용`,element:"• 핵심 개념 이해 및 수업 참여 과정",method:"서술·논술형·실기·관찰평가",timing:"4~6월",scale:"3",
+    levels:{very:"핵심 성취기준을 스스로 구체적이고 정확하게 수행하며 모범을 보임.",good:"핵심 내용을 이해하고 대체로 잘 수행함.",effort:"교사나 친구의 안내를 받아 기초 활동에 참여하려 노력함."}
    })):[]
   }
  };
@@ -394,9 +403,15 @@ function sampleState(){
   version:21,
   sample:true,
   school:{
-   name:"경운초등학교",
+   name:"대구경운초등학교",
    year:2027,
-   vision:"배움의 빛을 따뜻하게 나누고 미래를 열어가는 행복한 학교",
+   coverSlogan:"즐겁게 배우고 바르게 성장하는 학생",
+   officeName:"대구·서부 교육의 방향",
+   officeTasks:"(시교육청) 배움의 본질에 충실한 깊이 있는 탐구중심 학생주도수업 / (서부) 전통이 살아있는 문화예술교육",
+   vision:"배움의 빛을 따뜻하게 나누고 미래를 누리는 온빛 경운교육",
+   learner:"꿈을 키우며 배려와 창의로 세상을 밝히는 학생",
+   schoolFeatures:"UP① 인성과 실력을 겸비한 인재를 육성하는 『High Five 경운』 / UP② 배움의 빛을 따뜻하게 나누고 미래를 누리는 『온빛 경운교육』",
+   schoolFocus:"사람답게 살아가는 힘 키우기 · 지혜롭게 생각하고 살아가는 힘 키우기 · 당당하게 살아가는 힘 키우기 · 건강하게 살아가는 힘 키우기 · 다 함께 살아가는 힘 키우기",
    pillars:["바르게 행동하고 따뜻한 학생","배움과 성장을 주도하는 학생","소질을 찾아 꿈을 키워가는 학생","몸과 마음이 건강한 학생"],
    sem1Start,sem1End,sem2Start,sem2End,
    events,dayAdjustments
@@ -437,7 +452,7 @@ function blankState(){
  });
  return {
   version:21,sample:false,
-  school:{name:"",year:2027,vision:"",pillars:["","","",""],sem1Start,sem1End,sem2Start,sem2End,events:[],dayAdjustments:[]},
+  school:{name:"",year:2027,coverSlogan:"",officeName:"시·도 및 지역교육청 교육의 방향",officeTasks:"",vision:"",learner:"",schoolFeatures:"",schoolFocus:"",pillars:["","","",""],sem1Start,sem1End,sem2Start,sem2End,events:[],dayAdjustments:[]},
   manual:{},grades,classes,teachers:[],rooms:[],
   ui:{grade:"4",classId:"c-4-1",semester:1},
   submissions:[

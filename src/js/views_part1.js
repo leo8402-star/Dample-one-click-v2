@@ -37,10 +37,20 @@ function renderInfoTab(){
     <div><label>학년도</label><input data-school="year" type="number" value="${sc.year}"></div>
    </div>
    <label>학교 교육비전</label>
-   <input data-school="vision" value="${esc(sc.vision||"")}" placeholder="예: 배움의 빛을 따뜻하게 나누고 미래를 열어가는 행복한 학교">
-   <label>학교 교육 중점 (4개 지표)</label>
+   <input data-school="vision" value="${esc(sc.vision||"")}" placeholder="예: 배움의 빛을 따뜻하게 나누고 미래를 누리는 온빛 경운교육">
    <div class="grid2">
-    ${[0,1,2,3].map(i=>`<input data-pillar="${i}" value="${esc((sc.pillars||[])[i]||"")}" placeholder="교육지표 ${i+1}">`).join("")}
+    <div><label>표지 슬로건</label><input data-school="coverSlogan" value="${esc(sc.coverSlogan||"")}" placeholder="예: 즐겁게 배우고 바르게 성장하는 학생"></div>
+    <div><label>학습자상</label><input data-school="learner" value="${esc(sc.learner||"")}" placeholder="예: 꿈을 키우며 배려와 창의로 세상을 밝히는 학생"></div>
+   </div>
+   <div class="grid2">
+    <div><label>시·지역교육청 (Ⅰ-1)</label><input data-school="officeName" value="${esc(sc.officeName||"")}" placeholder="예: 대구·서부 교육의 방향"></div>
+    <div><label>교육청 역점추진과제</label><input data-school="officeTasks" value="${esc(sc.officeTasks||"")}" placeholder="예: 탐구중심 학생주도수업 / 문화예술교육"></div>
+   </div>
+   <label>학교 특색 (Ⅰ-2)</label>
+   <input data-school="schoolFeatures" value="${esc(sc.schoolFeatures||"")}" placeholder="예: UP① High Five 경운 / UP② 온빛 경운교육">
+   <label>학교 교육 목표 (4개 지표)</label>
+   <div class="grid2">
+    ${[0,1,2,3].map(i=>`<input data-pillar="${i}" value="${esc((sc.pillars||[])[i]||"")}" placeholder="교육목표 ${i+1}">`).join("")}
    </div>
 
    <h3>전교 학급 수 일괄 구성 (1~6학년)</h3>

@@ -237,9 +237,14 @@ function renderManageTab(){
   </div>
 
   <div class="card">
-   <h3 style="margin-top:0">Ⅱ-1~3. 학년 교육목표 · 경영 중점 · 특색</h3>
-   ${[0,1,2].map(i=>`<div style="background:#fff;border:1px solid var(--line);border-radius:9px;padding:9px 10px;margin-bottom:8px">
-    <label style="margin-top:0">학년 교육목표 ${i+1}</label>
+   <h3 style="margin-top:0">Ⅱ-1~3. 학년 교육목표(가~라) · 경영 슬로건 · 중점 · 특색</h3>
+   <div class="grid3" style="margin-bottom:8px">
+    <div style="grid-column:span 1"><label style="margin-top:0">학년 경영 슬로건</label><input id="gradeSloganInp" value="${esc(doc.slogan||"")}" placeholder="예: 소통으로 공감하고 협력으로 문제를 해결하는 행복한 학년"></div>
+    <div><label style="margin-top:0">남학생 수 (명)</label><input id="boyCountInp" type="number" min="0" value="${doc.boyCount||0}"></div>
+    <div><label style="margin-top:0">여학생 수 (명)</label><input id="girlCountInp" type="number" min="0" value="${doc.girlCount||0}"></div>
+   </div>
+   ${[0,1,2,3].map(i=>`<div style="background:#fff;border:1px solid var(--line);border-radius:9px;padding:9px 10px;margin-bottom:8px">
+    <label style="margin-top:0">학년 교육목표 ${["가","나","다","라"][i]}.</label>
     ${aiSentenceBoxHtml("goal",String(i),"키워드 입력 (예: 자존감, 자기주도, 문제해결)","목표 문장 생성")}
     <input data-goal="${i}" value="${esc((doc.goals||[])[i]||"")}">
    </div>`).join("")}

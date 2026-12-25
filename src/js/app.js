@@ -663,6 +663,9 @@ function bindAll(){
   curGradeObj().curriculumDoc.analysis.push({cat,status:st,implication:""});save();render();
  };
  $$("[data-goal]").forEach(inp=>inp.onchange=()=>{curGradeObj().curriculumDoc.goals[+inp.dataset.goal]=inp.value;save();});
+ const slgInp=$("#gradeSloganInp");if(slgInp)slgInp.onchange=()=>{curGradeObj().curriculumDoc.slogan=slgInp.value;save();};
+ const boyInp=$("#boyCountInp");if(boyInp)boyInp.onchange=()=>{curGradeObj().curriculumDoc.boyCount=Math.max(0,+boyInp.value||0);save();};
+ const girlInp=$("#girlCountInp");if(girlInp)girlInp.onchange=()=>{curGradeObj().curriculumDoc.girlCount=Math.max(0,+girlInp.value||0);save();};
  const sfInp=$("#specialFeatureInp");if(sfInp)sfInp.onchange=()=>{curGradeObj().curriculumDoc.specialFeature=sfInp.value;save();};
  $$("[data-prio]").forEach(inp=>inp.onchange=()=>{
   const[i,k]=inp.dataset.prio.split(":");curGradeObj().curriculumDoc.priorities[+i][k]=inp.value;save();

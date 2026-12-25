@@ -371,13 +371,20 @@ td.cell.conflict{outline:3px solid var(--err);outline-offset:-3px}
 }
 .modal-head h3{margin:0;font-size:17px}
 .modal-body{padding:20px 24px;overflow:auto;flex:1}
-.preview-sheet{background:#fff;padding:12px;color:#111;font-size:13.5px}
-.preview-sheet h1{font-size:20px;text-align:center;margin:0 0 6px}
-.preview-sheet h2{font-size:16px;margin:18px 0 8px;border-bottom:2px solid #24385c;padding-bottom:4px;color:#1a2944}
-.preview-sheet h3{font-size:14.5px;margin:12px 0 6px;color:#24385c}
-.preview-sheet table{border:1px solid #666;margin:6px 0 12px}
-.preview-sheet th,.preview-sheet td{border:1px solid #888;padding:5px 7px;font-size:12.5px}
-.preview-sheet th{background:#eef1f6!important;color:#111}
+.preview-sheet{background:#fff;padding:16px 20px;color:#111;font-size:13.5px;line-height:1.55}
+.preview-sheet h1{font-size:26px;text-align:center;margin:14px 0 10px;font-weight:900}
+.preview-sheet h2{font-size:19px;text-align:center;margin:20px 0 12px;font-weight:900;color:#111}
+.preview-sheet h3{font-size:15.5px;margin:14px 0 7px;color:#111;font-weight:800}
+.preview-sheet h4{font-size:13.5px;margin:10px 0 5px;color:#111;font-weight:800}
+.preview-sheet h4.center,.preview-sheet p.center{text-align:center}
+.preview-sheet p.bold{font-weight:800}
+.preview-sheet .toc-banner{width:180px;margin:12px auto 16px;padding:7px 14px;text-align:center;font-size:18px;font-weight:900;background:#d9d9d9;border:2px double #666}
+.preview-sheet .slogan-box{margin:8px 0 10px;padding:8px 14px;text-align:center;font-weight:800;background:#fff4e5;border:1.5px solid #222;white-space:pre-line}
+.preview-sheet table{border:1.5px solid #222;margin:6px 0 12px;width:100%;border-collapse:collapse}
+.preview-sheet th,.preview-sheet td{border:1px solid #666;padding:5px 7px;font-size:12px}
+.preview-sheet th{background:#e9eff8!important;color:#111;border-bottom:2px double #222}
+.preview-sheet td.shade{background:#eef3fa!important}
+.preview-sheet table.compact th,.preview-sheet table.compact td{padding:3px 4px;font-size:11px}
 
 .inline-row{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
 .flex-between{display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap}
@@ -387,13 +394,20 @@ td.cell.conflict{outline:3px solid var(--err);outline-offset:-3px}
 @media print{
  body{background:#fff!important}
  body>*{display:none!important}
- #printArea{display:block!important;color:#000;font-size:10.5pt;line-height:1.45}
- #printArea h1{font-size:17pt;text-align:center;margin:0 0 8pt}
- #printArea h2{font-size:13pt;margin:14pt 0 6pt;border-bottom:1.5pt solid #222;padding-bottom:3pt;page-break-after:avoid;color:#000}
- #printArea h3{font-size:11pt;margin:10pt 0 4pt;page-break-after:avoid;color:#000}
- #printArea table{display:table;width:100%;border-collapse:collapse;margin:5pt 0 10pt}
- #printArea th,#printArea td{border:0.75pt solid #444;padding:4pt 5pt;font-size:9.5pt;background:#fff!important;color:#000;white-space:normal}
- #printArea th{background:#efefef!important;font-weight:700}
+ #printArea{display:block!important;color:#000;font-size:10pt;line-height:1.5}
+ #printArea h1{font-size:24pt;text-align:center;margin:20pt 0 12pt;font-weight:900}
+ #printArea h2{font-size:16pt;text-align:center;margin:14pt 0 8pt;page-break-after:avoid;color:#000;font-weight:900}
+ #printArea h3{font-size:13pt;margin:11pt 0 5pt;page-break-after:avoid;color:#000;font-weight:800}
+ #printArea h4{font-size:11pt;margin:8pt 0 4pt;page-break-after:avoid;color:#000;font-weight:800}
+ #printArea h4.center,#printArea p.center{text-align:center}
+ #printArea p.bold{font-weight:800}
+ #printArea .toc-banner{width:140pt;margin:10pt auto 14pt;padding:6pt 10pt;text-align:center;font-size:15pt;font-weight:900;background:#d9d9d9!important;border:1.5pt solid #444}
+ #printArea .slogan-box{margin:6pt 0 8pt;padding:6pt 10pt;text-align:center;font-weight:800;background:#fff4e5!important;border:1pt solid #222;white-space:pre-line}
+ #printArea table{display:table;width:100%;border-collapse:collapse;margin:5pt 0 10pt;border:1.2pt solid #222}
+ #printArea th,#printArea td{border:0.6pt solid #444;padding:3.5pt 4.5pt;font-size:8.5pt;background:#fff!important;color:#000;white-space:normal}
+ #printArea th{background:#e9eff8!important;font-weight:700;border-bottom:1.5pt double #222}
+ #printArea td.shade{background:#eef3fa!important}
+ #printArea table.compact th,#printArea table.compact td{padding:2pt 3pt;font-size:7.5pt}
  #printArea thead{display:table-header-group}
  #printArea tr{page-break-inside:avoid}
  #printArea .page-break{page-break-before:always}
