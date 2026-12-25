@@ -63,7 +63,7 @@ function renderInfoTab(){
     <input type="file" id="fileInput" multiple style="display:none">
    </div>
    <label>또는 주요 정보 텍스트 붙여넣기 (학사일정·시수·범교과 등)</label>
-   <textarea id="pasteText" placeholder="예) 2026학년도 4학년&#10;2026-04-17 봄 현장체험학습&#10;인성교육 8시간, 환경·지속가능발전교육 6시간">${esc(intakeText)}</textarea>
+   <textarea id="pasteText" placeholder="예) 2027학년도 4학년&#10;2027-04-16 봄 현장체험학습&#10;인성교육 8시간, 환경·지속가능발전교육 6시간">${esc(intakeText)}</textarea>
    <div class="inline-row" style="margin-top:8px">
     <button type="button" class="btn" id="parsePasteBtn">붙여넣은 내용 자동 분배</button>
     <button type="button" class="btn sub" id="sampleIntakeBtn">예시 텍스트 넣어보기</button>

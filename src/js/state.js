@@ -1,5 +1,5 @@
 /* ---------- 전교(1~6학년) 통합 상태 관리 + IndexedDB/localStorage 이중 저장 ---------- */
-const STORE_KEY="dample-oneclick-v20";
+const STORE_KEY="dample-oneclick-v21", PREV_KEY="dample-oneclick-v20";
 const IDB_NAME="DampleCurriculumDB", IDB_STORE="state";
 
 function bandKeyOf(grade){
@@ -237,8 +237,8 @@ function createGradeObj(grade,isSample,schoolEvents,dayAdjustments,sem1Range,sem
    ]:[],
    specialFeature:isSample?`${gStr}학년 특색: 배움의 즐거움을 나누는 생태·안전·디지털 협력 프로젝트`:"",
    fieldTrips:isSample?[
-    {seq:1,date:"2026-04-17",place:"지역 생태과학 체험관",theme:"자연 생태 탐구 및 안전 체험",hours:"6시간(자율·과학)",transport:"전세버스",buses:"2대"},
-    {seq:2,date:"2026-10-16",place:"전통문화 박물관",theme:"우리 고장 역사와 문화유산 이해",hours:"6시간(자율·사회)",transport:"전세버스",buses:"2대"}
+    {seq:1,date:"2027-04-16",place:"지역 생태과학 체험관",theme:"자연 생태 탐구 및 안전 체험",hours:"6시간(자율·과학)",transport:"전세버스",buses:"2대"},
+    {seq:2,date:"2027-10-15",place:"전통문화 박물관",theme:"우리 고장 역사와 문화유산 이해",hours:"6시간(자율·사회)",transport:"전세버스",buses:"2대"}
    ]:[],
    evaluations:isSample?subjects.filter(s=>s.name!=="창체"&&s.name!=="학교자율시간").slice(0,6).map(s=>({
     subject:s.name,sem:"1학기",domain:"핵심 영역",standard:`[${gStr}학년 ${s.name}] 핵심 성취기준 도달 및 적용`,method:"서술형·실기·관찰평가",timing:"4~6월"
@@ -248,24 +248,24 @@ function createGradeObj(grade,isSample,schoolEvents,dayAdjustments,sem1Range,sem
 }
 
 function sampleState(){
- const sem1Start="2026-03-03", sem1End="2026-07-17";
- const sem2Start="2026-08-24", sem2End="2026-12-30";
+ const sem1Start="2027-03-02", sem1End="2027-07-16";
+ const sem2Start="2027-08-23", sem2End="2027-12-30";
  const events=[
-  {date:"2026-03-03",name:"시업식·입학식",type:"행사"},
-  {date:"2026-03-20",name:"학부모 상담 주간",type:"행사"},
-  {date:"2026-04-17",name:"봄 현장체험학습",type:"전일행사"},
-  {date:"2026-05-04",name:"재량휴업일",type:"휴업일"},
-  {date:"2026-05-15",name:"스승의 날·사제존중행사",type:"행사"},
-  {date:"2026-06-12",name:"어울림 체육대회",type:"전일행사"},
-  {date:"2026-07-17",name:"여름방학식",type:"행사"},
-  {date:"2026-08-24",name:"2학기 개학식",type:"행사"},
-  {date:"2026-10-16",name:"가을 현장체험학습",type:"전일행사"},
-  {date:"2026-11-06",name:"학예 발표회",type:"행사"},
-  {date:"2026-12-30",name:"겨울방학식",type:"행사"}
+  {date:"2027-03-02",name:"시업식·입학식",type:"행사"},
+  {date:"2027-03-19",name:"학부모 상담 주간",type:"행사"},
+  {date:"2027-04-16",name:"봄 현장체험학습",type:"전일행사"},
+  {date:"2027-05-04",name:"재량휴업일",type:"휴업일"},
+  {date:"2027-05-14",name:"스승의 날·사제존중행사",type:"행사"},
+  {date:"2027-06-11",name:"어울림 체육대회",type:"전일행사"},
+  {date:"2027-07-16",name:"여름방학식",type:"행사"},
+  {date:"2027-08-23",name:"2학기 개학식",type:"행사"},
+  {date:"2027-10-15",name:"가을 현장체험학습",type:"전일행사"},
+  {date:"2027-11-05",name:"학예 발표회",type:"행사"},
+  {date:"2027-12-30",name:"겨울방학식",type:"행사"}
  ];
  const dayAdjustments=[
-  {date:"2026-05-22",periods:4,reason:"학부모 공개수업 단축",extraSubjects:[]},
-  {date:"2026-06-19",periods:7,reason:"시수 보충 연장수업",extraSubjects:["국어"]}
+  {date:"2027-05-21",periods:4,reason:"학부모 공개수업 단축",extraSubjects:[]},
+  {date:"2027-06-18",periods:7,reason:"시수 보충 연장수업",extraSubjects:["국어"]}
  ];
 
  const grades={};
@@ -307,7 +307,6 @@ function sampleState(){
     specSubjects.forEach(sp=>{
      const rawT=teachers.find(x=>x.subject===sp&&(!x.grades||x.grades.includes(g)));
      const r=rooms.find(x=>x.name===ROOM_FOR_SUBJECT[sp]);
-     // 현재 시간표에서 해당 과목 위치 찾기
      const pos=[];
      for(let p=0;p<7;p++)for(let d=0;d<5;d++)if(tt1[p][d]===sp)pos.push([d,p]);
      pos.forEach(([d,p])=>{
@@ -321,7 +320,6 @@ function sampleState(){
        if(t){usedTeacherSlots[t.id+"|"+key]=id;usedTeacherCount[t.id]=(usedTeacherCount[t.id]||0)+1;}
        if(r)usedRoomSlots[r.id+"|"+key]=(usedRoomSlots[r.id+"|"+key]||0)+1;
       }else{
-       // 충돌 없는 비전담 과목 칸과 맞바꾸기 시도
        let swapped=false;
        for(let td=0;td<5&&!swapped;td++){
         for(let tp=0;tp<gd.periods[td]&&!swapped;tp++){
@@ -342,15 +340,12 @@ function sampleState(){
     });
    }
 
-   // 학기1 연간 전개로 계획시수 정밀 동기화 (1반 기준 학년 계획시수 맞춤)
    if(cNo===1){
     const tc1=computeTermCounts(gd.periods,tt1,events,dayAdjustments,sem1Start,sem1End);
-    const tc2=computeTermCounts(gd.periods,tt1,events,dayAdjustments,sem2Start,sem2End);
     gd.subjects.forEach(s=>{
      if(s.name==="학교자율시간"){
       s.plan1=0;s.plan2=gd.autonomy.hours;
      }else{
-      // 1학기·2학기 배당은 연간 기준+증감과 자연스럽게 맞추되, 1학기 전개와 편차 0이 되게 샘플 보정
       const annTarget=s.base+(s.delta||0);
       const c1=tc1.counts[s.name]||Math.round(annTarget/2);
       s.plan1=c1;
@@ -364,7 +359,6 @@ function sampleState(){
    autoPopulateSafetyAndTopics(prog1,gd.safety.targets,gd.topics,1);
    autoPopulateSafetyAndTopics(prog2,gd.safety.targets,gd.topics,2);
 
-   // 1반 기준으로 학년 프로젝트 차시 샘플 채우기
    if(cNo===1&&gd.projects.length>=2){
     gd.projects[0].ids=prog1.filter(p=>p.safetyId||p.tags.includes("환경·지속가능발전교육")||p.tags.includes("안전·건강교육")).slice(0,30).map(p=>p.id);
     if(gd.projects[0].ids.length<30){
@@ -388,7 +382,6 @@ function sampleState(){
   }
  });
 
- // 4학년 1반에 나이스 비교 샘플 텍스트 탑재
  const c41=classes.find(c=>c.id==="c-4-1");
  if(c41){
   const tt=c41.sem[1].timetable;
@@ -398,11 +391,11 @@ function sampleState(){
  }
 
  return {
-  version:20,
+  version:21,
   sample:true,
   school:{
    name:"경운초등학교",
-   year:2026,
+   year:2027,
    vision:"배움의 빛을 따뜻하게 나누고 미래를 열어가는 행복한 학교",
    pillars:["바르게 행동하고 따뜻한 학생","배움과 성장을 주도하는 학생","소질을 찾아 꿈을 키워가는 학생","몸과 마음이 건강한 학생"],
    sem1Start,sem1End,sem2Start,sem2End,
@@ -415,20 +408,20 @@ function sampleState(){
   rooms,
   ui:{grade:"4",classId:"c-4-1",semester:1},
   submissions:[
-   {name:"전교 교육과정 편성·시수 점검표",due:"2026-02-20",status:"완료"},
-   {name:"학년 교육과정 편성·운영 계획(Ⅰ~Ⅴ장)",due:"2026-02-24",status:"작성중"},
-   {name:"전담·특별실 시간표 확정본",due:"2026-02-26",status:"완료"},
-   {name:"학교안전교육 7대 표준안(51차시) 계획",due:"2026-02-27",status:"완료"},
-   {name:"범교과·창체 연간 운영 계획",due:"2026-03-03",status:"작성중"},
-   {name:"나이스 기초시간표 입력 대조",due:"2026-03-10",status:"미작성"}
+   {name:"전교 교육과정 편성·시수 점검표",due:"2027-02-19",status:"완료"},
+   {name:"학년 교육과정 편성·운영 계획(Ⅰ~Ⅴ장)",due:"2027-02-24",status:"작성중"},
+   {name:"전담·특별실 시간표 확정본",due:"2027-02-26",status:"완료"},
+   {name:"학교안전교육 7대 표준안(51차시) 계획",due:"2027-02-26",status:"완료"},
+   {name:"범교과·창체 연간 운영 계획",due:"2027-03-02",status:"작성중"},
+   {name:"나이스 기초시간표 입력 대조",due:"2027-03-10",status:"미작성"}
   ],
-  intakeLog:["<b>[2026 전교 샘플 탑재]</b> 2022 개정 1~6학년(12학급), 전담 4명, 특별실 4곳, 안전 51차시, 학교자율시간 샘플이 준비되어 바로 체험할 수 있습니다."]
+  intakeLog:["<b>[2027학년도 전교 샘플 탑재]</b> 2022 개정 1~6학년(12학급), 전담 4명, 특별실 4곳, 안전 51차시, 학교자율시간 샘플이 준비되어 바로 체험할 수 있습니다."]
  };
 }
 
 function blankState(){
- const sem1Start="2026-03-03", sem1End="2026-07-17";
- const sem2Start="2026-08-24", sem2End="2026-12-30";
+ const sem1Start="2027-03-02", sem1End="2027-07-16";
+ const sem2Start="2027-08-23", sem2End="2027-12-30";
  const grades={};
  const classes=[];
  GRADES.forEach(g=>{
@@ -443,8 +436,8 @@ function blankState(){
   });
  });
  return {
-  version:20,sample:false,
-  school:{name:"",year:2026,vision:"",pillars:["","","",""],sem1Start,sem1End,sem2Start,sem2End,events:[],dayAdjustments:[]},
+  version:21,sample:false,
+  school:{name:"",year:2027,vision:"",pillars:["","","",""],sem1Start,sem1End,sem2Start,sem2End,events:[],dayAdjustments:[]},
   manual:{},grades,classes,teachers:[],rooms:[],
   ui:{grade:"4",classId:"c-4-1",semester:1},
   submissions:[

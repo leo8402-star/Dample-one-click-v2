@@ -45,9 +45,9 @@ function render(){
  const ev=evaluateGrade(g);
 
  $("#headActions").innerHTML=`
-  <span class="status-chip ${S.sample?"":"mine"}">${S.sample?"● 2026 전교 샘플 체험 중":"● 우리 학교 자료 (자동 저장)"}</span>
+  <span class="status-chip ${S.sample?"":"mine"}">${S.sample?"● 2027학년도 샘플 체험 중":"● 우리 학교 자료 (자동 저장)"}</span>
   <button type="button" class="btn sm sub" id="btnBlankStart">새 학교로 시작</button>
-  <button type="button" class="btn sm sub" id="btnRestoreSample">샘플 복원</button>`;
+  <button type="button" class="btn sm sub" id="btnRestoreSample">2027 샘플 복원</button>`;
 
  $("#contextBar").innerHTML=`
   <div class="ctx-group">
@@ -205,7 +205,7 @@ function bindAll(){
   drop.ondrop=e=>{e.preventDefault();drop.classList.remove("over");handleIntakeFiles(e.dataTransfer.files);};
   $("#parsePasteBtn").onclick=()=>{intakeText=$("#pasteText").value;parseIntakeText(intakeText,"텍스트 붙여넣기");};
   $("#sampleIntakeBtn").onclick=()=>{
-   intakeText="2026학년도 4학년\n2026-04-22 과학의 날 체험행사\n2026-09-18 가을 운동회 전일행사\n인성교육 10시간, 환경·지속가능발전교육 8시간";
+   intakeText="2027학년도 4학년\n2027-04-21 과학의 날 체험행사\n2027-09-24 가을 운동회 전일행사\n인성교육 10시간, 환경·지속가능발전교육 8시간";
    parseIntakeText(intakeText,"예시 텍스트");
   };
  }
