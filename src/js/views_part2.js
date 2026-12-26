@@ -400,7 +400,47 @@ function renderManageTab(){
    </div>`;
   })()}
 
-  <h3 style="margin-top:14px">${g}학년 영역별 과정중심 수행평가 계획 목록 (${(doc.evaluations||[]).length}건)</h3>
+  ${(()=>{
+   const evs=doc.evaluations||[];
+   const banRe=/숙제|가정에서\s*제작|과제형\s*수행|점수\s*부여|석차|등수|일제고사/;
+   const banHits=[];
+   evs.forEach(e=>{
+    const blob=[e.element,e.lessonLink,e.method,e.levels?.very,e.levels?.good,e.levels?.effort].join(" ");
+    const m=blob.match(banRe);
+    if(m)banHits.push(`${e.subject}(${m[0]})`);
+   });
+   const moCnt={};
+   evs.forEach(e=>{const mo=(e.timing||"수시").match(/\d+월/);if(mo)moCnt[mo[0]]=(moCnt[mo[0]]||0)+1;});
+   const peakMos=Object.entries(moCnt).filter(([,c])=>c>=5).map(([m,c])=>`${m} ${c}건`);
+   const allSubjs=gd.subjects.filter(s=>s.name!=="창체").map(s=>s.name);
+   const regSubjs=new Set(evs.map(e=>e.subject));
+   const missSubjs=allSubjs.filter(s=>!regSubjs.has(s));
+   const linkOkCnt=evs.filter(e=>{
+    const txt=(e.lessonLink&&e.lessonLink.trim())?e.lessonLink:(typeof buildRuleLessonLink==="function"?buildRuleLessonLink(e.subject,e.domain,e.unit,e.method,e.standard):"");
+    return txt.includes("피드백")&&txt.includes("자기평가");
+   }).length;
+
+   return `<div class="eval-diag-bar">
+    <div class="eval-diag-card ${banHits.length?"err":""}">
+     <b>${banHits.length?"🔴 금지어·선행평가 주의":"🟢 금지어·과제형 점검"}</b>
+     <span>${banHits.length?`금지 표현 ${banHits.length}건: ${esc(banHits.slice(0,3).join(", "))}`:"숙제·과제형·점수·석차 표현 0건 (안전)"}</span>
+    </div>
+    <div class="eval-diag-card ${peakMos.length?"warn":""}">
+     <b>${peakMos.length?"🟡 월별 평가 쏠림 주의":"🟢 월별 학생 부담 균형"}</b>
+     <span>${peakMos.length?`집중 월: ${esc(peakMos.join(", "))} — 분산 권장`:evs.length?"특정 월 과밀 없음 (분산 적정)":"평가를 추가하면 자동 진단됩니다"}</span>
+    </div>
+    <div class="eval-diag-card ${missSubjs.length?"warn":""}">
+     <b>${missSubjs.length?"🟡 교과·영역 누락 확인":"🟢 전 교과 평가 등록"}</b>
+     <span>${allSubjs.length-missSubjs.length}/${allSubjs.length}교과 등록${missSubjs.length?` · 미등록: ${esc(missSubjs.slice(0,4).join(", "))}${missSubjs.length>4?" 외":""}`:" 완료"}</span>
+    </div>
+    <div class="eval-diag-card ${evs.length&&linkOkCnt<evs.length?"warn":""}">
+     <b>${evs.length&&linkOkCnt<evs.length?"🟡 피드백·자기평가 보완":"🟢 피드백·자기평가 연계"}</b>
+     <span>${evs.length?`${linkOkCnt}/${evs.length}건 수업·피드백·자기평가 반영`:"자동 채우기 시 100% 필수 반영"}</span>
+    </div>
+   </div>`;
+  })()}
+
+  <h3 style="margin-top:6px">${g}학년 영역별 과정중심 수행평가 계획 목록 (${(doc.evaluations||[]).length}건)</h3>
   <div class="tbl-wrap"><table>
    <thead><tr><th>교과</th><th>학기</th><th>영역</th><th>단원</th><th>성취기준(2022 원문) · 평가요소</th><th>평가방법</th><th>시기</th><th>평가기준 (상·중·하)</th><th>삭제</th></tr></thead>
    <tbody>
@@ -535,6 +575,7 @@ function renderExportTab(){
    <button type="button" class="btn good" id="batchXlsxBtn">선택 ${selList.length}개 학년 엑셀(.xlsx) 제작</button>
    <button type="button" class="btn" id="batchPdfBtn">선택 ${selList.length}개 학년 PDF / 인쇄</button>
    <button type="button" class="btn sub" data-preview="curriculum">${curGradeStr()}학년 미리보기</button>
+   <button type="button" class="btn hwpx" id="batchGradePkgBtn" title="학년부장용: 현재 학년 전체 반의 교육과정·평가계획표·기초시간표·반별 진도표·주간학습안내 HWPX를 ZIP 하나로 일괄 생성">📦 ${curGradeStr()}학년 전 반(${classesOfGrade(curGradeStr()).length}학급) 교사 배분 ZIP</button>
   </div>
   <p class="small" style="margin:8px 0 0">※ 1개 학년만 선택하면 해당 학년 <code>.hwpx</code> 파일 1개가, 2~6개 학년을 선택하면 각 학년 <code>.hwpx</code>가 모두 들어 있는 <code>.zip</code> 묶음 파일이 한 번에 생성됩니다.</p>
  </div>
@@ -628,6 +669,7 @@ function renderModal(){
      <button type="button" class="btn sm sub" id="wgNextWeek" ${hasNext?"":"disabled"} title="다음 주 주간학습안내">다음 주 ▶</button>
     </div>
     <div class="exp-row">
+     <button type="button" class="btn sm sub" id="wgCopyAlimiBtn" title="e알리미·하이클래스·학교종이 알림장용 텍스트 복사">📱 e알리미 복사</button>
      <button type="button" class="btn sm good" id="wgSaveBtn">💾 수정 내용 반영</button>
      <button type="button" class="btn sm hwpx" id="wgHwpxBtn">📄 HWPX 저장</button>
      <button type="button" class="btn sm pdf" id="wgPrintBtn">🖨 바로 인쇄</button>
@@ -736,7 +778,18 @@ function renderModal(){
      </tbody>
     </table></div>
 
-    <h4 style="margin:0 0 6px;color:var(--navy-d)">3. 주간 안내사항 (가정통신 · 안전 · 준비물)</h4>
+    <div class="flex-between" style="margin-bottom:4px">
+     <h4 style="margin:0;color:var(--navy-d)">3. 주간 안내사항 (가정통신 · 안전 · 준비물)</h4>
+     <button type="button" class="btn sm navy" id="wgExtractSuppliesBtn">🎒 이번 주 준비물 자동 추출</button>
+    </div>
+    <div class="wg-helper-box">
+     <span class="small" style="font-weight:800;color:var(--navy)">✨ 월별 학부모 인사말·안전수칙 원클릭 추가:</span>
+     <button type="button" class="btn sm sub" data-wg-greet="spring">🌸 3~4월 새학기·교통안전</button>
+     <button type="button" class="btn sm sub" data-wg-greet="may">🌿 5월 체험·야외안전</button>
+     <button type="button" class="btn sm sub" data-wg-greet="summer">☔ 6~7월 장마·물놀이</button>
+     <button type="button" class="btn sm sub" data-wg-greet="autumn">🍂 9~10월 환절기·독서</button>
+     <button type="button" class="btn sm sub" data-wg-greet="winter">❄️ 11~12월 독감·겨울안전</button>
+    </div>
     <textarea id="wgNoticeInp" rows="4" style="font-size:13.5px;line-height:1.55" placeholder="이번 주 가정통신, 행사 안내, 준비물, 안전 수칙을 입력하세요.">${esc(wg.notice)}</textarea>
 
     <div class="flex-between" style="margin-top:14px">

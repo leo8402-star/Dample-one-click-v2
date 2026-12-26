@@ -355,6 +355,15 @@ function renderTimetableTab(){
     <span>${esc(s.name)}</span><span class="rem">남은 ${rem}</span></div>`;
   }).join("");
 
+  // 실시간 전담·특별실 충돌 제로 히트맵 대상 결정
+  const hmT=assignMode
+   ?(assignTeacherId?teacherById(assignTeacherId):null)
+   :(selChip?(S.teachers||[]).find(x=>x.subject===selChip&&(!x.grades||!x.grades.length||x.grades.includes(String(cls.grade)))):null);
+  const hmR=assignMode
+   ?(assignRoomId?roomById(assignRoomId):null)
+   :(selChip?(S.rooms||[]).find(x=>x.name===ROOM_FOR_SUBJECT[selChip]):null);
+  const hmActive=!!(hmT||hmR);
+
   let gridRows="";
   for(let p=0;p<maxP;p++){
    gridRows+=`<tr><th>${p+1}교시</th>`;
@@ -363,13 +372,39 @@ function renderTimetableTab(){
     const v=(cs.timetable[p]&&cs.timetable[p][d])||"";
     const key=d+"-"+p, asg=(cs.assignments||{})[key], aLbl=assignmentLabel(asg);
     const isConf=asg&&(asg.teacherId||asg.roomId)&&assignmentConflictReasons(d,p,asg.teacherId,asg.roomId,cls.id,sem).length>0;
-    gridRows+=`<td class="cell ${aLbl?"fixed":""} ${isConf?"conflict":""} ${selCell&&selCell[0]===d&&selCell[1]===p?"selcell":""}"
+    let hmCls="", hmBadge="";
+    if(hmActive){
+     let reasons=[];
+     if(assignMode){
+      reasons=assignmentConflictReasons(d,p,hmT?hmT.id:"",hmR?hmR.id:"",cls.id,sem);
+     }else{
+      const keyDP=d+"-"+p;
+      if(hmT){
+       const otherT=(S.classes||[]).filter(oc=>oc.id!==cls.id&&((curClassSem(oc,sem).assignments||{})[keyDP]?.teacherId===hmT.id));
+       if(otherT.length)reasons.push(`${otherT.map(c=>`${c.grade}-${c.classNo}반`).join(",")} ${hmT.name}T 사용중`);
+      }
+      if(hmR){
+       const otherR=(S.classes||[]).filter(oc=>oc.id!==cls.id&&((curClassSem(oc,sem).assignments||{})[keyDP]?.roomId===hmR.id));
+       if(otherR.length>=Math.max(1,+hmR.capacity||1))reasons.push(`${otherR.map(c=>`${c.grade}-${c.classNo}반`).join(",")} ${hmR.name} 사용중`);
+      }
+     }
+     if(reasons.length){
+      hmCls="tt-hm-busy";
+      const shortR=reasons[0].slice(0,18);
+      hmBadge=`<span class="tt-hm-tag busy" title="${esc(reasons.join(" / "))}">⛔ ${esc(shortR)}</span>`;
+     }else{
+      hmCls="tt-hm-ok";
+      hmBadge=`<span class="tt-hm-tag ok">✔ 비어있음</span>`;
+     }
+    }
+    gridRows+=`<td class="cell ${aLbl?"fixed":""} ${isConf?"conflict":""} ${hmCls} ${selCell&&selCell[0]===d&&selCell[1]===p?"selcell":""}"
      draggable="${v?"true":"false"}" data-cell="${key}" style="background:${COLORS[v]||"#fff"}">
-     ${esc(v)}${aLbl?`<span class="assign">${esc(aLbl)}</span>`:""}</td>`;
+     ${esc(v)}${aLbl?`<span class="assign">${esc(aLbl)}</span>`:""}${hmBadge}</td>`;
    }
    gridRows+="</tr>";
   }
 
+  const hmLabel=[hmT?`${hmT.name}T(${hmT.subject})`:"",hmR?hmR.name:""].filter(Boolean).join(" · ");
   bodyHtml=`<div class="card" style="margin-bottom:14px">
    <div class="flex-between">
     <div class="inline-row">
@@ -391,7 +426,8 @@ function renderTimetableTab(){
      </select>
     </div>
    </div>
-   <div class="small" style="margin-top:8px">과목을 끌어다 놓거나 클릭 후 칸을 누르세요. 칸끼리 드래그하면 맞바꾸기됩니다.</div>
+   ${hmActive?`<div class="notice ok" style="margin:8px 0 0;padding:6px 11px;font-size:12.5px">🟢 <b>충돌 제로 히트맵 작동 중:</b> [${esc(hmLabel)}] — 초록 테두리(✔ 비어있음) 칸에 놓으면 전교 충돌 0건 · 빗금(⛔) 칸은 다른 반 사용 중</div>`
+    :`<div class="small" style="margin-top:8px">💡 왼쪽에서 전담 교과(영어·과학·체육·음악 등)를 <b>클릭</b>하면, 전담교사·특별실이 비어 있는 교시가 실시간 초록색 히트맵으로 표시됩니다.</div>`}
   </div>
   <div class="ttwrap">
    <div>

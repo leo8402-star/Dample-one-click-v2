@@ -1456,6 +1456,51 @@ async function exportSelectedGradesHwpx(grades){
  }
 }
 
+/* ---------- 학년부장용 동학년 전 반 교사 배분 일괄 ZIP 패키지 ---------- */
+async function exportGradePackageZip(grade,semScope){
+ try{
+  grade=String(grade||curGradeStr());
+  semScope=semScope||(typeof exportSemScope!=="undefined"?exportSemScope:"both");
+  const semTag=semScope==="1"?"1학기":semScope==="2"?"2학기":"1·2학기";
+  const gClasses=classesOfGrade(grade);
+  const entries=[];
+  const addBlob=async(name,blob)=>{
+   const bytes=new Uint8Array(await blob.arrayBuffer());
+   entries.push({name,data:bytes,store:true});
+  };
+
+  // 1. 학년 교육과정 편성·운영 계획 전체 (원본 마스터 틀)
+  if(typeof buildCurriculumHwpxFromTemplate==="function"){
+   await addBlob(`01_${S.school.year}학년도_${grade}학년_교육과정_편성·운영_계획.hwpx`,await buildCurriculumHwpxFromTemplate(grade));
+  }
+  // 2. 학년 과정중심 평가계획표 (샘플 원본 틀)
+  if(typeof buildAssessmentHwpxFromTemplate==="function"){
+   await addBlob(`02_${S.school.year}학년도_${grade}학년_${semTag}_과정중심평가계획표.hwpx`,await buildAssessmentHwpxFromTemplate(grade,semScope));
+  }
+  // 3. 동학년 학급별 기초시간표
+  const ttHtml=buildDocHtml("classes",{onlyGrade:grade,semScope});
+  await addBlob(`03_${S.school.year}학년도_${grade}학년_${semTag}_학급별_기초시간표.hwpx`,await buildHwpxFromHtml(ttHtml,`${grade}학년 기초시간표`,false));
+
+  // 4. 반별 전 과목 진도표 (진도표 샘플 원본 틀) + 1주 주간학습안내 (한 장 HWPX)
+  for(const c of gClasses){
+   if(typeof buildProgressHwpxFromTemplate==="function"){
+    await addBlob(`반별_진도표/${grade}학년_${c.classNo}반_${semTag}_전과목_진도표.hwpx`,await buildProgressHwpxFromTemplate(c,semScope,""));
+   }
+   const wkSem=semScope==="2"?2:1;
+   const wkHtml=buildDocHtml("weekly",{cls:c,sem:wkSem,wkNo:1,shade:S.ui.weeklyShade!==false});
+   await addBlob(`반별_주간학습안내/${grade}학년_${c.classNo}반_${wkSem}학기_1주_주간학습안내.hwpx`,await buildHwpxFromHtml(wkHtml,`${grade}학년 ${c.classNo}반 주간학습안내`,false,{onePage:true}));
+  }
+
+  const zipBlob=await buildZipArchive(entries,"application/zip");
+  const fname=`${S.school.name||"학교"}_${S.school.year}_${grade}학년_전반(${gClasses.length}학급)_교사배분패키지_${semTag}_${todayCompact()}.zip`;
+  const url=triggerBlobDownload(fname,zipBlob);
+  const sizeKb=(zipBlob.size/1024).toFixed(1);
+  showToastHtml(`✔ ${grade}학년 전 반(${gClasses.length}학급 · 총 ${entries.length}개 HWPX) 배분 패키지 생성 완료 (${sizeKb}KB) · 클릭: <a href="${url}" download="${esc(fname)}" style="color:inherit;text-decoration:underline;font-weight:800">${esc(fname)}</a>`,"ok");
+ }catch(e){
+  showToast(`⚠ 학년 배분 패키지 생성 실패: ${e.message}`,"err");
+ }
+}
+
 async function exportSelectedGradesXlsx(grades){
  try{
   const list=(grades&&grades.length)?grades:[curGradeStr()];

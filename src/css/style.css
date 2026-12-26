@@ -589,3 +589,71 @@ td.cell.conflict{outline:3px solid var(--err);outline-offset:-3px}
 .wg-tag.spec{background:#d4e6fa;color:#164682}
 .wg-tag.event{background:#fae2c3;color:#874c08}
 
+/* 1~9단계 완료 배지 & 다음 할 일 가이드 바 */
+.step-dot{
+ display:inline-flex;align-items:center;justify-content:center;font-style:normal;
+ width:15px;height:15px;border-radius:999px;font-size:9.5px;font-weight:900;margin-left:4px;vertical-align:middle;
+}
+.step-dot.ok{background:#d9f2e1;color:#1b6b3a}
+.step-dot.warn{background:#fef0d6;color:#9a5b08}
+.step-dot.err{background:#fde2dc;color:#b42318}
+nav#steps button.on .step-dot.ok{background:rgba(255,255,255,.24);color:#d7ffe4}
+nav#steps button.on .step-dot.warn{background:rgba(255,255,255,.24);color:#ffe7b8}
+nav#steps button.on .step-dot.err{background:rgba(255,255,255,.24);color:#ffd0c7}
+
+.guide-bar{
+ display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;
+ background:#f6f9fe;border:1px solid #cddaf0;border-left:4px solid var(--navy);
+ border-radius:10px;padding:7px 13px;margin:0 0 12px;font-size:13px;color:var(--navy-d);
+}
+.guide-bar.done{background:#f2faf4;border-color:#b8dec3;border-left-color:var(--good);color:#1d5b34}
+
+/* 4단계: 전담·특별실 충돌 제로 히트맵 */
+td.cell.tt-hm-ok{
+ outline:2.5px solid #22863a!important;outline-offset:-3px;
+ box-shadow:inset 0 0 0 999px rgba(34,134,58,.11)!important;
+}
+td.cell.tt-hm-busy{
+ opacity:.62;background:#f1f5f9!important;
+ background-image:repeating-linear-gradient(-45deg,transparent,transparent 6px,rgba(180,35,24,.09) 6px,rgba(180,35,24,.09) 12px)!important;
+}
+.tt-hm-tag{
+ display:block;font-size:10px;font-weight:800;margin-top:2px;line-height:1.15;
+ border-radius:4px;padding:1px 3px;
+}
+.tt-hm-tag.ok{background:#dcfce7;color:#166534}
+.tt-hm-tag.busy{background:#fee2e2;color:#991b1b}
+
+/* 5단계: 부족 시수 칸 하이라이트 & 하루 통째로 맞바꾸기 */
+.ae-cell.ae-c-cand{
+ outline:2.5px solid #16a34a!important;outline-offset:-2px;
+ box-shadow:inset 0 0 0 2px rgba(22,163,74,.25)!important;
+ animation:aePulse 1.4s ease-in-out infinite;
+}
+@keyframes aePulse{0%,100%{filter:brightness(1)}50%{filter:brightness(.92)}}
+.ae-wk-tbl thead th[data-ae-day]{cursor:pointer;transition:background .12s}
+.ae-wk-tbl thead th[data-ae-day]:hover{background:#dbeafe!important;color:#1d4ed8!important}
+.ae-wk-tbl thead th.ae-day-sel{background:#1d4ed8!important;color:#fff!important}
+.ae-wk-tbl thead th.ae-day-sel .ae-dnum{color:#dbeafe!important}
+.ae-stat-th.ae-hl-on{background:#16a34a!important;color:#fff!important}
+
+/* 주간학습안내 스마트 도우미 칩 */
+.wg-helper-box{
+ display:flex;flex-wrap:wrap;align-items:center;gap:6px;
+ padding:8px 11px;background:#f8fafc;border:1px solid var(--line);border-radius:9px;margin:6px 0 8px;
+}
+
+/* 7단계: 과정중심평가 필수반영사항 신호등 자가진단 */
+.eval-diag-bar{
+ display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px;margin:10px 0 14px;
+}
+@media(max-width:960px){.eval-diag-bar{grid-template-columns:repeat(2,minmax(0,1fr))}}
+.eval-diag-card{
+ background:#fff;border:1px solid var(--line);border-left:4px solid var(--good);
+ border-radius:9px;padding:8px 10px;font-size:12.5px;
+}
+.eval-diag-card.warn{border-left-color:#d48c28;background:#fffcf5}
+.eval-diag-card.err{border-left-color:var(--err);background:#fff7f5}
+.eval-diag-card b{display:block;font-size:12.5px;margin-bottom:2px;color:var(--navy-d)}
+
+
