@@ -194,7 +194,25 @@ function bindAll(){
  // 1단계: 기본정보 · 학급 구성 · 출판사 초기 설정 · 자료 투입
  $$("[data-school]").forEach(inp=>inp.onchange=()=>{
   const k=inp.dataset.school;
-  S.school[k]=inp.type==="number"?+inp.value:inp.value;
+  if(k==="year"){
+   const ny=Math.max(2020,Math.min(2040,parseInt(inp.value,10)||2027));
+   if(ny!==S.school.year){
+    const t=applySchoolYear(ny);
+    showToast(`✔ ${ny}학년도 기준으로 전환했습니다 (학기 ${t.sem1Start}~${t.sem2End} · 공휴일·일정 자동 맞춤).`,"ok");
+   }
+  }else{
+   S.school[k]=inp.type==="number"?+inp.value:inp.value;
+   // 1학기 시작일 연도를 다른 연도로 직접 변경한 경우 학년도 및 나머지 학기일도 자동 동기화
+   if(k==="sem1Start"&&validDateStr(S.school.sem1Start)){
+    const sy=+S.school.sem1Start.slice(0,4);
+    if(sy>=2020&&sy<=2040&&sy!==S.school.year){
+     const savedStart=S.school.sem1Start;
+     applySchoolYear(sy);
+     S.school.sem1Start=savedStart;
+     showToast(`✔ 입력한 시작일에 맞춰 ${sy}학년도 기준(공휴일·학기·일정)으로 자동 전환했습니다.`,"ok");
+    }
+   }
+  }
   S.manual[k]=true;S.sample=false;save();render();
  });
  $$("[data-pub-custom-btn]").forEach(b=>b.onclick=()=>{

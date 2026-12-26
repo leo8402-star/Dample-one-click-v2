@@ -257,11 +257,29 @@ function parseIntakeText(text,source,hintGrade){
  if(!targetGrade)targetGrade=curGradeStr();
  const gd=S.grades[targetGrade]||curGradeObj();
 
- // [1단계] 학교명, 학년도, 교육비전, 학급 경영 조직표
+ // [1단계] 학교명, 학년도(파일명 -> 본문 'YYYY학년도' -> 본문 주요 날짜 연도), 교육비전, 학급 경영 조직표
  const schM=text.match(/([가-힣]{2,14}초등학교)/);
  if(schM&&!S.manual.name){S.school.name=schM[1];stepLog[1].push(`학교명: ${schM[1]}`);}
- const yrM=text.match(/(20\d{2})\s*학년도/);
- if(yrM&&!S.manual.year){S.school.year=+yrM[1];stepLog[1].push(`학년도: ${yrM[1]}`);}
+ let detectedYear=null;
+ const fnYrM=String(source||"").match(/(20[2-3]\d)\s*(?:학년도|년|_|-)/);
+ const txtYrM=text.match(/(20[2-3]\d)\s*학년도/);
+ if(fnYrM)detectedYear=+fnYrM[1];
+ else if(txtYrM)detectedYear=+txtYrM[1];
+ else{
+  // 본문에 명시된 YYYY-MM-DD 날짜들의 최빈 연도 감지
+  const yrFreq={};
+  for(const m of text.matchAll(/\b(20[2-3]\d)[-./](0?[1-9]|1[0-2])[-./](0?[1-9]|[12]\d|3[01])\b/g)){
+   yrFreq[m[1]]=(yrFreq[m[1]]||0)+1;
+  }
+  const topYr=Object.entries(yrFreq).sort((a,b)=>b[1]-a[1])[0];
+  if(topYr&&topYr[1]>=2)detectedYear=+topYr[0];
+ }
+ if(detectedYear&&detectedYear>=2020&&detectedYear<=2040&&detectedYear!==S.school.year){
+  applySchoolYear(detectedYear,{fromIntake:true});
+  stepLog[1].push(`${detectedYear}학년도 기준 자동 전환(학기·공휴일·일정 맞춤)`);
+ }else if(detectedYear){
+  stepLog[1].push(`학년도: ${detectedYear}`);
+ }
 
  let orgMode=false, tripMode=false;
  lines.forEach(raw=>{

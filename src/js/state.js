@@ -542,6 +542,46 @@ function curSem(){return S.ui.semester===2?2:1;}
 function semRange(sem){
  return sem===2?[S.school.sem2Start,S.school.sem2End]:[S.school.sem1Start,S.school.sem1End];
 }
+/* 학년도 변경/타 연도 자료 투입 시 학기 기간·공휴일·일정·체험학습·제출일 일괄 자동 동기화 */
+function applySchoolYear(newYear,opts={}){
+ const y=Math.max(2020,Math.min(2040,parseInt(newYear,10)||2027));
+ const oldY=parseInt(S.school.year,10)||2027;
+ S.school.year=y;
+ const terms=defaultTermDatesForYear(y);
+ if(!opts.keepTerms||!String(S.school.sem1Start||"").startsWith(String(y))){
+  S.school.sem1Start=terms.sem1Start;
+  S.school.sem1End=terms.sem1End;
+  S.school.sem2Start=terms.sem2Start;
+  S.school.sem2End=terms.sem2End;
+ }
+ if(oldY!==y){
+  const oldStr=String(oldY), newStr=String(y);
+  // 기존 연도(oldY)에 묶여 있던 행사·단축수업·제출일·현장체험 날짜를 새 연도로 자연스럽게 전환
+  (S.school.events||[]).forEach(e=>{
+   if(String(e.date||"").startsWith(oldStr)){
+    if(/시업식|입학식/.test(e.name))e.date=S.school.sem1Start;
+    else if(/여름방학식/.test(e.name))e.date=S.school.sem1End;
+    else if(/2학기\s*개학식/.test(e.name))e.date=S.school.sem2Start;
+    else if(/겨울방학식|종업식/.test(e.name))e.date=S.school.sem2End;
+    else e.date=shiftDateToYear(e.date,y,true);
+   }
+  });
+  (S.school.dayAdjustments||[]).forEach(a=>{
+   if(String(a.date||"").startsWith(oldStr))a.date=shiftDateToYear(a.date,y,true);
+  });
+  (S.submissions||[]).forEach(sub=>{
+   if(String(sub.due||"").startsWith(oldStr))sub.due=shiftDateToYear(sub.due,y,false);
+  });
+  GRADES.forEach(g=>{
+   const fts=S.grades[g]&&S.grades[g].curriculumDoc&&S.grades[g].curriculumDoc.fieldTrips;
+   (fts||[]).forEach(f=>{
+    if(String(f.date||"").startsWith(oldStr))f.date=f.date.replace(oldStr,newStr);
+   });
+  });
+ }
+ invalidateCache();
+ return terms;
+}
 function classesOfGrade(grade){return (S.classes||[]).filter(c=>String(c.grade)===String(grade)).sort((a,b)=>a.classNo-b.classNo);}
 function curClass(){
  let c=(S.classes||[]).find(x=>x.id===S.ui.classId);

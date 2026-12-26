@@ -149,7 +149,7 @@ function renderScheduleTab(){
  </div>
 
  <div class="card" style="margin-bottom:16px">
-  <h3 style="margin-top:0">학기 기간 설정 (2026~2028 공휴일·대체공휴일 자동 반영)</h3>
+  <h3 style="margin-top:0">${sc.year}학년도 학기 기간 설정 (2025~2030 공휴일·대체공휴일 자동 반영 · 연도 변경 시 자동 전환)</h3>
   <div class="grid4">
    <div><label>1학기 시작일</label><input data-school="sem1Start" type="date" value="${sc.sem1Start}"></div>
    <div><label>1학기 종료일</label><input data-school="sem1End" type="date" value="${sc.sem1End}"></div>

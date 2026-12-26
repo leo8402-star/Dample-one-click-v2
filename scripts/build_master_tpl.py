@@ -290,6 +290,10 @@ def main():
     prune_table_rows(orig_tbls[13], [0, 1, 2, 3, 24], reset_rowspan_on=[3])
     prune_table_rows(orig_tbls[14], [0, 1, 2, 3, 28], reset_rowspan_on=[3])
     prune_table_rows(orig_tbls[15], [0, 1, 2, 22], reset_rowspan_on=[2])
+    # Clear gray text shading (charPrIDRef='265' -> '4') inherited from original R2 col 3 ('한글 놀이')
+    for run in orig_tbls[15].findall(".//hp:run", NS_MAP):
+        if run.attrib.get("charPrIDRef") == "265":
+            run.set("charPrIDRef", "4")
     prune_table_rows(orig_tbls[21], [0, 1, 6, 7], reset_rowspan_on=[1])
     prune_table_rows(orig_tbls[22], [0, 1, 2])
     prune_table_rows(orig_tbls[23], [0, 1, 2, 3])

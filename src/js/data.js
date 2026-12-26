@@ -33,8 +33,14 @@ function eachDateStr(start,end,fn){
 }
 function validDateStr(v){return typeof v==="string"&&/^\d{4}-\d{2}-\d{2}$/.test(v)&&!!parseDateStr(v);}
 
-/* ---------- 한국 공휴일 (2026~2028 음력·대체공휴일 포함) ---------- */
+/* ---------- 한국 공휴일 (2025~2030 음력·대체공휴일 포함 + 그 외 연도 법정공휴일 자동 적용) ---------- */
 const HOLIDAYS_MAP={
+ "2025-01-01":"신정","2025-01-28":"설날 연휴","2025-01-29":"설날","2025-01-30":"설날 연휴",
+ "2025-03-01":"삼일절","2025-03-03":"대체공휴일(삼일절)","2025-05-05":"어린이날·부처님오신날",
+ "2025-05-06":"대체공휴일(부처님오신날)","2025-06-03":"대통령선거일","2025-06-06":"현충일",
+ "2025-08-15":"광복절","2025-10-03":"개천절","2025-10-05":"추석 연휴","2025-10-06":"추석",
+ "2025-10-07":"추석 연휴","2025-10-08":"대체공휴일(추석)","2025-10-09":"한글날","2025-12-25":"성탄절",
+
  "2026-01-01":"신정","2026-02-16":"설날 연휴","2026-02-17":"설날","2026-02-18":"설날 연휴",
  "2026-03-01":"삼일절","2026-03-02":"대체공휴일(삼일절)","2026-05-05":"어린이날",
  "2026-05-24":"부처님오신날","2026-05-25":"대체공휴일(부처님오신날)","2026-06-03":"지방선거일",
@@ -50,8 +56,20 @@ const HOLIDAYS_MAP={
  "2028-01-01":"신정","2028-01-26":"설날 연휴","2028-01-27":"설날","2028-01-28":"설날 연휴",
  "2028-03-01":"삼일절","2028-04-12":"국회의원선거일","2028-05-02":"부처님오신날","2028-05-05":"어린이날","2028-06-06":"현충일",
  "2028-08-15":"광복절","2028-10-02":"추석 연휴","2028-10-03":"추석·개천절","2028-10-04":"추석 연휴","2028-10-05":"대체공휴일(추석)",
- "2028-10-09":"한글날","2028-12-25":"성탄절"
+ "2028-10-09":"한글날","2028-12-25":"성탄절",
+
+ "2029-01-01":"신정","2029-02-12":"설날 연휴","2029-02-13":"설날","2029-02-14":"설날 연휴",
+ "2029-03-01":"삼일절","2029-05-05":"어린이날","2029-05-07":"대체공휴일(어린이날)","2029-05-20":"부처님오신날",
+ "2029-05-21":"대체공휴일(부처님오신날)","2029-06-06":"현충일","2029-08-15":"광복절",
+ "2029-09-21":"추석 연휴","2029-09-22":"추석","2029-09-23":"추석 연휴","2029-09-24":"대체공휴일(추석)",
+ "2029-10-03":"개천절","2029-10-09":"한글날","2029-12-25":"성탄절",
+
+ "2030-01-01":"신정","2030-02-02":"설날 연휴","2030-02-03":"설날","2030-02-04":"설날 연휴","2030-02-05":"대체공휴일(설날)",
+ "2030-03-01":"삼일절","2030-05-05":"어린이날","2030-05-06":"대체공휴일(어린이날)","2030-05-09":"부처님오신날",
+ "2030-06-06":"현충일","2030-08-15":"광복절","2030-09-11":"추석 연휴","2030-09-12":"추석","2030-09-13":"추석 연휴",
+ "2030-10-03":"개천절","2030-10-09":"한글날","2030-12-25":"성탄절"
 };
+const HOLIDAYS_EXACT_YEARS=new Set(["2025","2026","2027","2028","2029","2030"]);
 const HOLIDAYS_FIXED=[
  ["01-01","신정"],["03-01","삼일절"],["05-05","어린이날"],
  ["06-06","현충일"],["08-15","광복절"],["10-03","개천절"],["10-09","한글날"],["12-25","성탄절"]
@@ -59,7 +77,7 @@ const HOLIDAYS_FIXED=[
 function holidayName(date){
  if(HOLIDAYS_MAP[date])return HOLIDAYS_MAP[date];
  const y=String(date||"").slice(0,4);
- if(y==="2026"||y==="2027"||y==="2028")return "";
+ if(HOLIDAYS_EXACT_YEARS.has(y))return "";
  const f=HOLIDAYS_FIXED.find(([md])=>md===String(date||"").slice(5));
  return f?f[1]:"";
 }
@@ -72,6 +90,44 @@ function noClassDates(events,start,end){
  const set=new Set(holidaysInRange(start,end).map(h=>h.date));
  (events||[]).forEach(e=>{if(e.type==="휴업일"||e.type==="전일행사")set.add(e.date);});
  return set;
+}
+/* 임의 학년도에 맞는 표준 학기 시작·종료일 계산 (주말·공휴일 자동 회피) */
+function _nearestSchoolDay(dateStr,dir=1){
+ let cur=dateStr;
+ for(let i=0;i<10;i++){
+  const d=dowOf(cur);
+  if(d>=1&&d<=5&&!holidayName(cur))return cur;
+  cur=addDaysStr(cur,dir);
+ }
+ return dateStr;
+}
+function defaultTermDatesForYear(year){
+ const y=Math.max(2020,Math.min(2040,parseInt(year,10)||2027));
+ // 1학기 시작: 3월 2일 이후 첫 평일(공휴일 제외)
+ const sem1Start=_nearestSchoolDay(fmtDateStr(y,3,2),1);
+ // 1학기 종료: 7월 16~22일 사이 금요일(공휴일 제외)
+ let sem1End=fmtDateStr(y,7,18);
+ for(let d=16;d<=22;d++){
+  const cand=fmtDateStr(y,7,d);
+  if(dowOf(cand)===5&&!holidayName(cand)){sem1End=cand;break;}
+ }
+ // 2학기 시작: 8월 22~28일 사이 월요일(공휴일 제외)
+ let sem2Start=fmtDateStr(y,8,24);
+ for(let d=22;d<=28;d++){
+  const cand=fmtDateStr(y,8,d);
+  if(dowOf(cand)===1&&!holidayName(cand)){sem2Start=cand;break;}
+ }
+ // 2학기 종료: 12월 30일 이전 마지막 평일(공휴일 제외)
+ const sem2End=_nearestSchoolDay(fmtDateStr(y,12,30),-1);
+ return {sem1Start,sem1End,sem2Start,sem2End};
+}
+/* 날짜 문자열(YYYY-MM-DD)의 연도를 targetYear로 이동 (필요 시 주말·공휴일 회피) */
+function shiftDateToYear(dateStr,targetYear,avoidNonSchoolDay=true){
+ const p=parseDateStr(dateStr);
+ if(!p)return dateStr;
+ const maxD=new Date(Date.UTC(targetYear,p.m,0)).getUTCDate();
+ const cand=fmtDateStr(targetYear,p.m,Math.min(p.d,maxD));
+ return avoidNonSchoolDay?_nearestSchoolDay(cand,1):cand;
 }
 
 /* ---------- 2022 개정 초등학교 교육과정 기준 편제 (전 학년 적용, 안전한 생활 폐지) ---------- */
