@@ -292,7 +292,7 @@ function makeHwpxHeaderXml(){
   +bf(19,true,"#E2E4E8")                                                                     // 19: Ⅰ-2 좌측 회색 라벨
   +bf(20,false,"none")                                                                       // 20: 테두리 없는 배치용 셀
   +'</hh:borderFills>'
-  +'<hh:charProperties itemCnt="14">'
+  +'<hh:charProperties itemCnt="18">'
   +cp(0,1000,false,1,"#000000")   // 0: 본문 10pt 맑은고딕
   +cp(1,3000,true,2,"#000000")    // 1: 표지 대제목 30pt HY울릉도M
   +cp(2,1800,true,2,"#000000")    // 2: 장 제목(Ⅰ~Ⅴ) 18pt HY울릉도M
@@ -307,9 +307,13 @@ function makeHwpxHeaderXml(){
   +cp(11,1100,true,1,"#FFFFFF")   // 11: 흰색 굵은 글씨 (초록 배지)
   +cp(12,1800,true,2,"#1A2944")   // 12: 표지 학교명 18pt HY울릉도M
   +cp(13,900,true,1,"#1A365D")    // 13: 표 본문 강조(파랑) 9pt 맑은고딕 굵게
+  +cp(14,1450,true,2,"#1A2944")   // 14: 한 장 주간학습안내 제목 14.5pt HY울릉도M
+  +cp(15,980,true,1,"#1A2944")    // 15: 한 장 소제목 9.8pt 맑은고딕 굵게
+  +cp(16,820,false,1,"#222222")   // 16: 한 장 본문·안내 8.2pt 맑은고딕
+  +cp(17,780,false,1,"#111111")   // 17: 한 장 표 본문 7.8pt 맑은고딕
   +'</hh:charProperties>'
   +'<hh:tabProperties itemCnt="1"><hh:tabPr id="0" autoTabLeft="0" autoTabRight="0"/></hh:tabProperties>'
-  +'<hh:paraProperties itemCnt="8">'
+  +'<hh:paraProperties itemCnt="14">'
   +pp(0,"JUSTIFY",155,0,220)      // 0: 일반 본문
   +pp(1,"CENTER",155,400,400)     // 1: 가운데 제목 (Ⅰ~Ⅴ장, 표지)
   +pp(2,"LEFT",150,550,280)       // 2: 왼쪽 절 제목 (1. 2. 3.)
@@ -318,6 +322,12 @@ function makeHwpxHeaderXml(){
   +pp(5,"LEFT",145,280,160)       // 5: 소제목(가. 나. ▣)
   +pp(6,"CENTER",140,240,200)     // 6: 소제목 가운데(◐...◑)
   +pp(7,"RIGHT",135,40,40)        // 7: 오른쪽 정렬
+  +pp(8,"CENTER",115,0,60)        // 8: 한 장 제목
+  +pp(9,"CENTER",115,0,120)       // 9: 한 장 메타 줄
+  +pp(10,"LEFT",115,150,70)       // 10: 한 장 소제목
+  +pp(11,"CENTER",114,12,12)      // 11: 한 장 표 셀 가운데
+  +pp(12,"LEFT",114,12,12)        // 12: 한 장 표 셀 왼쪽
+  +pp(13,"LEFT",125,20,20)        // 13: 한 장 안내 박스
   +'</hh:paraProperties>'
   +'<hh:styles itemCnt="1"><hh:style id="0" type="PARA" name="바탕글" engName="Normal" paraPrIDRef="0" charPrIDRef="0" nextStyleIDRef="0" langID="1042" lockForm="0"/></hh:styles>'
   +'</hh:refList></hh:head>';
@@ -409,23 +419,25 @@ function makeHwpxParas(text,cpId,ppId,pageBreak){
  }).join("");
 }
 
-function makeHwpxBox(text,bg,contentWidth,tblId,pageBreak){
+function makeHwpxBox(text,bg,contentWidth,tblId,pageBreak,onePage){
  const bfId=bg==="toc"?7:bg==="feature"?8:5;
- const cpId=bg==="toc"?2:bg==="feature"?0:10;
- const ppId=bg==="feature"?4:3;
- const padLR=bg==="toc"?240:320;
- const padTB=bg==="toc"?200:180;
+ const cpId=onePage?16:(bg==="toc"?2:bg==="feature"?0:10);
+ const ppId=onePage?13:(bg==="feature"?4:3);
+ const padLR=onePage?180:(bg==="toc"?240:320);
+ const padTB=onePage?120:(bg==="toc"?200:180);
+ const boxH=onePage?1400:1800;
+ const outTop=onePage?30:120, outBot=onePage?40:180;
  const w=bg==="toc"?Math.round(contentWidth*0.36):contentWidth;
  const cell=`<hp:tc name="" header="0" hasMargin="1" protect="0" editable="0" dirty="0" borderFillIDRef="${bfId}">`
   +'<hp:subList id="" textDirection="HORIZONTAL" lineWrap="BREAK" vertAlign="CENTER" linkListIDRef="0" linkListNextIDRef="0" textWidth="0" textHeight="0" hasTextRef="0" hasNumRef="0">'
   +makeHwpxParas(text,cpId,ppId,false)
   +'</hp:subList><hp:cellAddr colAddr="0" rowAddr="0"/><hp:cellSpan colSpan="1" rowSpan="1"/>'
-  +`<hp:cellSz width="${w}" height="1800"/><hp:cellMargin left="${padLR}" right="${padLR}" top="${padTB}" bottom="${padTB}"/></hp:tc>`;
- return `<hp:p id="${++hwpxPid}" paraPrIDRef="1" styleIDRef="0" pageBreak="${pageBreak?1:0}" columnBreak="0" merged="0"><hp:run charPrIDRef="0">`
+  +`<hp:cellSz width="${w}" height="${boxH}"/><hp:cellMargin left="${padLR}" right="${padLR}" top="${padTB}" bottom="${padTB}"/></hp:tc>`;
+ return `<hp:p id="${++hwpxPid}" paraPrIDRef="${onePage?9:1}" styleIDRef="0" pageBreak="${pageBreak?1:0}" columnBreak="0" merged="0"><hp:run charPrIDRef="0">`
   +`<hp:tbl id="${tblId}" zOrder="0" numberingType="TABLE" textWrap="TOP_AND_BOTTOM" textFlow="BOTH_SIDES" lock="0" dropcapstyle="None" pageBreak="CELL" repeatHeader="0" rowCnt="1" colCnt="1" cellSpacing="0" borderFillIDRef="${bfId}" noAdjust="0">`
-  +`<hp:sz width="${w}" widthRelTo="ABSOLUTE" height="1800" heightRelTo="ABSOLUTE" protect="0"/>`
+  +`<hp:sz width="${w}" widthRelTo="ABSOLUTE" height="${boxH}" heightRelTo="ABSOLUTE" protect="0"/>`
   +'<hp:pos treatAsChar="1" affectLSpacing="0" flowWithText="1" allowOverlap="0" holdAnchorAndSO="0" vertRelTo="PARA" horzRelTo="PARA" vertAlign="TOP" horzAlign="CENTER" vertOffset="0" horzOffset="0"/>'
-  +'<hp:outMargin left="0" right="0" top="120" bottom="180"/><hp:inMargin left="240" right="240" top="140" bottom="140"/>'
+  +`<hp:outMargin left="0" right="0" top="${outTop}" bottom="${outBot}"/><hp:inMargin left="${padLR}" right="${padLR}" top="${padTB}" bottom="${padTB}"/>`
   +`<hp:tr>${cell}</hp:tr></hp:tbl><hp:t/></hp:run></hp:p>`;
 }
 
@@ -450,7 +462,7 @@ function makeHwpxSubjectBanner(name,band,contentWidth,tblId,pageBreak){
   +`<hp:tr>${c0}${c1}</hp:tr></hp:tbl><hp:t/></hp:run></hp:p>`;
 }
 
-function makeHwpxTable(block,contentWidth,tblId,pageBreak){
+function makeHwpxTable(block,contentWidth,tblId,pageBreak,onePage){
  const compact=!!block.compact;
  const borderless=!!block.borderless;
  const occupied=[];
@@ -492,11 +504,11 @@ function makeHwpxTable(block,contentWidth,tblId,pageBreak){
  for(let i=0;i<widths.length;i++)widths[i]=Math.floor(widths[i]*scale);
  widths[widths.length-1]+=contentWidth-widths.reduce((a,b)=>a+b,0);
 
- const padLR=compact?95:220;
- const padTB=compact?75:130;
- const minRowH=borderless?450:compact?1100:1450;
- const hdrCp=compact?8:5;
- const bodyCp=compact?7:6;
+ const padLR=onePage?(compact?65:80):(compact?95:220);
+ const padTB=onePage?(compact?36:50):(compact?75:130);
+ const minRowH=onePage?(compact?860:980):(borderless?450:compact?1100:1450);
+ const hdrCp=onePage?8:(compact?8:5);
+ const bodyCp=onePage?(compact?7:17):(compact?7:6);
  const totalH=placedRows.length*minRowH;
 
  const trs=placedRows.map((r,ri)=>{
@@ -505,7 +517,7 @@ function makeHwpxTable(block,contentWidth,tblId,pageBreak){
    const h=minRowH*c.rowspan;
    const bfId=c.bf?c.bf:(borderless?20:c.header?3:r.isSum?4:c.shade?6:2);
    const cpId=c.cp?c.cp:((c.header||r.isSum)?hdrCp:bodyCp);
-   const ppId=c.left?4:c.right?7:3;
+   const ppId=onePage?(c.left?12:11):(c.left?4:c.right?7:3);
    return `<hp:tc name="" header="${c.header?1:0}" hasMargin="1" protect="0" editable="0" dirty="0" borderFillIDRef="${bfId}">`
     +'<hp:subList id="" textDirection="HORIZONTAL" lineWrap="BREAK" vertAlign="CENTER" linkListIDRef="0" linkListNextIDRef="0" textWidth="0" textHeight="0" hasTextRef="0" hasNumRef="0">'
     +makeHwpxParas(c.text,cpId,ppId,false)
@@ -519,30 +531,34 @@ function makeHwpxTable(block,contentWidth,tblId,pageBreak){
  }).join("");
 
  const tblBf=borderless?20:2;
- return `<hp:p id="${++hwpxPid}" paraPrIDRef="0" styleIDRef="0" pageBreak="${pageBreak?1:0}" columnBreak="0" merged="0"><hp:run charPrIDRef="0">`
-  +`<hp:tbl id="${tblId}" zOrder="0" numberingType="TABLE" textWrap="TOP_AND_BOTTOM" textFlow="BOTH_SIDES" lock="0" dropcapstyle="None" pageBreak="CELL" repeatHeader="${borderless?0:1}" rowCnt="${placedRows.length}" colCnt="${colCnt}" cellSpacing="0" borderFillIDRef="${tblBf}" noAdjust="0">`
+ const outTop=onePage?20:(borderless?40:60);
+ const outBot=onePage?60:(borderless?40:140);
+ return `<hp:p id="${++hwpxPid}" paraPrIDRef="${onePage?11:0}" styleIDRef="0" pageBreak="${pageBreak?1:0}" columnBreak="0" merged="0"><hp:run charPrIDRef="0">`
+  +`<hp:tbl id="${tblId}" zOrder="0" numberingType="TABLE" textWrap="TOP_AND_BOTTOM" textFlow="BOTH_SIDES" lock="0" dropcapstyle="None" pageBreak="CELL" repeatHeader="${borderless||onePage?0:1}" rowCnt="${placedRows.length}" colCnt="${colCnt}" cellSpacing="0" borderFillIDRef="${tblBf}" noAdjust="0">`
   +`<hp:sz width="${contentWidth}" widthRelTo="ABSOLUTE" height="${totalH}" heightRelTo="ABSOLUTE" protect="0"/>`
   +'<hp:pos treatAsChar="1" affectLSpacing="0" flowWithText="1" allowOverlap="0" holdAnchorAndSO="0" vertRelTo="PARA" horzRelTo="PARA" vertAlign="TOP" horzAlign="LEFT" vertOffset="0" horzOffset="0"/>'
-  +`<hp:outMargin left="0" right="0" top="${borderless?40:60}" bottom="${borderless?40:140}"/><hp:inMargin left="${padLR}" right="${padLR}" top="${padTB}" bottom="${padTB}"/>`
+  +`<hp:outMargin left="0" right="0" top="${outTop}" bottom="${outBot}"/><hp:inMargin left="${padLR}" right="${padLR}" top="${padTB}" bottom="${padTB}"/>`
   +trs+'</hp:tbl><hp:t/></hp:run></hp:p>';
 }
 
-async function buildHwpxFromHtml(html,title,landscape){
+async function buildHwpxFromHtml(html,title,landscape,opts={}){
  hwpxPid=0;
+ const onePage=!!opts.onePage;
  const blocks=parseHtmlToBlocks(html);
  // 한컴 HWPX(OWPML) 규격: landscape="WIDELY"가 세로(A4 210x297), landscape="NARROWLY"가 가로(A4 297x210)
  const pageW=landscape?84188:59528, pageH=landscape?59528:84188;
- const mLR=landscape?4252:5669; // 세로: 20mm (경운초 원본 동일)
- const mTop=landscape?3402:5669, mBot=landscape?3402:4251;
+ const mLR=onePage?3402:(landscape?4252:5669); // 한 장 모드: 12mm / 일반 세로: 20mm
+ const mTop=onePage?3118:(landscape?3402:5669), mBot=onePage?2835:(landscape?3402:4251);
+ const mHF=onePage?850:1417;
  const cw=pageW-mLR*2;
  const secPr='<hp:secPr id="" textDirection="HORIZONTAL" spaceColumns="1134" tabStop="8000" outlineShapeIDRef="1" memoShapeIDRef="1" textVerticalWidthHead="0" masterPageCnt="0">'
   +'<hp:grid lineGrid="0" charGrid="0" wonggojiFormat="0"/>'
   +'<hp:startNum pageStartsOn="BOTH" page="0" pic="0" tbl="0" equation="0"/>'
   +'<hp:visibility hideFirstHeader="0" hideFirstFooter="0" hideFirstMasterPage="0" border="SHOW_ALL" fill="SHOW_ALL" hideFirstPageNum="1" hideFirstEmptyLine="0" showLineNumber="0"/>'
   +`<hp:pagePr landscape="${landscape?"NARROWLY":"WIDELY"}" width="${pageW}" height="${pageH}" gutterType="LEFT_ONLY">`
-  +`<hp:margin header="1417" footer="1417" gutter="0" left="${mLR}" right="${mLR}" top="${mTop}" bottom="${mBot}"/></hp:pagePr>`
+  +`<hp:margin header="${mHF}" footer="${mHF}" gutter="0" left="${mLR}" right="${mLR}" top="${mTop}" bottom="${mBot}"/></hp:pagePr>`
   +'</hp:secPr>';
- const firstP=`<hp:p id="${++hwpxPid}" paraPrIDRef="0" styleIDRef="0" pageBreak="0" columnBreak="0" merged="0"><hp:run charPrIDRef="0">${secPr}<hp:ctrl><hp:colPr id="" type="NEWSPAPER" layout="LEFT" colCount="1" sameSz="1" sameGap="0"/></hp:ctrl><hp:ctrl><hp:pageNum pos="BOTTOM_CENTER" formatType="DIGIT" sideChar="-"/></hp:ctrl></hp:run></hp:p>`;
+ const firstP=`<hp:p id="${++hwpxPid}" paraPrIDRef="${onePage?11:0}" styleIDRef="0" pageBreak="0" columnBreak="0" merged="0"><hp:run charPrIDRef="${onePage?7:0}">${secPr}<hp:ctrl><hp:colPr id="" type="NEWSPAPER" layout="LEFT" colCount="1" sameSz="1" sameGap="0"/></hp:ctrl>${onePage?"":'<hp:ctrl><hp:pageNum pos="BOTTOM_CENTER" formatType="DIGIT" sideChar="-"/></hp:ctrl>'}</hp:run></hp:p>`;
  let tblId=1000;
  let pendingPb=false;
  const bodyParts=[];
@@ -550,19 +566,19 @@ async function buildHwpxFromHtml(html,title,landscape){
   if(b.type==="pagebreak"){pendingPb=true;return;}
   const pb=pendingPb||!!b.pageBreak;
   pendingPb=false;
-  if(b.type==="table")bodyParts.push(makeHwpxTable(b,cw,++tblId,pb));
-  else if(b.type==="box")bodyParts.push(makeHwpxBox(b.text,b.bg,cw,++tblId,pb));
+  if(b.type==="table")bodyParts.push(makeHwpxTable(b,cw,++tblId,pb,onePage));
+  else if(b.type==="box")bodyParts.push(makeHwpxBox(b.text,b.bg,cw,++tblId,pb,onePage));
   else if(b.type==="subjbanner")bodyParts.push(makeHwpxSubjectBanner(b.name,b.band,cw,++tblId,pb));
   else if(b.type==="spacer"){
    for(let s=0;s<b.lines;s++)bodyParts.push(makeHwpxParas("",0,0,s===0&&pb));
   }
-  else if(b.type==="h1")bodyParts.push(makeHwpxParas(b.text,1,1,pb));
-  else if(b.type==="h2")bodyParts.push(makeHwpxParas(b.text,2,1,pb));
-  else if(b.type==="h3")bodyParts.push(makeHwpxParas(b.text,3,2,pb));
-  else if(b.type==="h4")bodyParts.push(makeHwpxParas(b.text,4,b.center?6:5,pb));
+  else if(b.type==="h1")bodyParts.push(makeHwpxParas(b.text,onePage?14:1,onePage?8:1,pb));
+  else if(b.type==="h2")bodyParts.push(makeHwpxParas(b.text,onePage?14:2,onePage?8:1,pb));
+  else if(b.type==="h3")bodyParts.push(makeHwpxParas(b.text,onePage?15:3,onePage?10:2,pb));
+  else if(b.type==="h4")bodyParts.push(makeHwpxParas(b.text,onePage?15:4,onePage?10:(b.center?6:5),pb));
   else{
-   const cpId=b.school?12:b.sub?9:b.bold?10:0;
-   const ppId=b.center?1:b.right?7:0;
+   const cpId=onePage?16:(b.school?12:b.sub?9:b.bold?10:0);
+   const ppId=onePage?(b.center?9:b.right?7:12):(b.center?1:b.right?7:0);
    bodyParts.push(makeHwpxParas(b.text,cpId,ppId,pb));
   }
  });

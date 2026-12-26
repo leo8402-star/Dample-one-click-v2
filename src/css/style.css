@@ -428,6 +428,14 @@ td.cell.conflict{outline:3px solid var(--err);outline-offset:-3px}
  #printArea thead{display:table-header-group}
  #printArea tr{page-break-inside:avoid}
  #printArea .page-break{page-break-before:always}
+ #printArea .wg-onepage h2{font-size:13.5pt;margin:0 0 2pt}
+ #printArea .wg-onepage p.center{font-size:7.8pt;margin:0 0 5pt}
+ #printArea .wg-onepage h3{font-size:9pt;margin:6pt 0 2.5pt}
+ #printArea .wg-onepage table{margin:1.5pt 0 4pt;table-layout:fixed}
+ #printArea .wg-onepage th,#printArea .wg-onepage td{padding:2pt 3pt;font-size:7.4pt;line-height:1.2}
+ #printArea .wg-onepage table.compact th,#printArea .wg-onepage table.compact td{padding:1.5pt 2.5pt;font-size:6.8pt;line-height:1.18}
+ #printArea .wg-onepage td.wg-nw{white-space:nowrap!important}
+ #printArea .wg-onepage .feature-box{padding:4.5pt 7pt;font-size:7.6pt;line-height:1.3;margin:1.5pt 0 0}
 }
 
 @media(max-width:700px){

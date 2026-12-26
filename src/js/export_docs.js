@@ -321,25 +321,25 @@ function docWeeklyHtml(cls,sem,weekStart,opts={}){
   const clsPart=sa?(r.isSpec&&r.isEvent?"wg-both":r.isEvent?"wg-event":"wg-spec"):"";
   const bfPart=sa?(r.isSpec&&r.isEvent?' data-bf="17"':r.isEvent?' data-bf="16"':' data-bf="15"'):"";
   return `<tr${clsPart?` class="${clsPart}"`:""}>
-   <td${bfPart}>${r.iso.slice(5)} (${DAYS[r.day]})</td>
-   <td${bfPart}>${r.period+1}교시</td>
-   <td${bfPart}><b>${esc(r.subj)}</b>${r.seq?` (${r.seq})`:""}</td>
+   <td${bfPart} class="wg-nw">${r.iso.slice(5)}(${DAYS[r.day]})</td>
+   <td${bfPart} class="wg-nw">${r.period+1}교시</td>
+   <td${bfPart} class="wg-nw"><b>${esc(r.subj)}</b>${r.seq?`(${r.seq})`:""}</td>
    <td class="left"${bfPart}>${esc(r.unit||"-")}</td>
    <td class="left"${bfPart}>${esc(r.title||"")}</td>
    <td class="left"${bfPart}>${esc(noteTxt)}</td>
   </tr>`;
  }).join("")||'<tr><td colspan="6">선택한 주에 배정된 수업이 없습니다.</td></tr>';
 
- const legendTxt=shade?" · 음영 안내: [하늘색=전담수업 / 살구색=행사수업 / 분홍색=전담+행사]":"";
- return `<h2>${esc(S.school.name||"초등학교")} ${classLabel(wg.cls)} ${S.school.year}학년도 ${wg.sem}학기 ${wkLbl}주간학습안내</h2>
+ const legendTxt=shade?" · 음영: 하늘=전담 / 살구=행사 / 분홍=전담+행사":"";
+ return `<div class="wg-onepage"><h2>${esc(S.school.name||"초등학교")} ${classLabel(wg.cls)} ${S.school.year}학년도 ${wg.sem}학기 ${wkLbl}주간학습안내</h2>
   <p class="center"><b>기간:</b> ${wg.weekMon} ~ ${wg.weekFri} · <b>담임:</b> ${esc(wg.cls.teacher||"미지정")}${legendTxt}</p>
   <h3>1. 주간 시간표 (월~금)</h3>
-  <table data-cols="10,18,18,18,18,18"><thead><tr><th>교시</th>${wg.days.map(dy=>`<th>${dy.iso.slice(5)} (${DAYS[dy.d]})</th>`).join("")}</tr></thead><tbody>${matrixRows}</tbody></table>
+  <table data-cols="8,18.4,18.4,18.4,18.4,18.4"><colgroup><col style="width:8%"><col style="width:18.4%"><col style="width:18.4%"><col style="width:18.4%"><col style="width:18.4%"><col style="width:18.4%"></colgroup><thead><tr><th>교시</th>${wg.days.map(dy=>`<th>${dy.iso.slice(5)}(${DAYS[dy.d]})</th>`).join("")}</tr></thead><tbody>${matrixRows}</tbody></table>
   <h3>2. 요일·교시별 학습 내용 및 안내</h3>
-  <table class="compact" data-cols="12,7,10,16,35,20"><thead><tr><th>날짜</th><th>교시</th><th>교과(차시)</th><th>단원</th><th>학습 내용</th><th>전담·행사·준비물</th></tr></thead>
+  <table class="compact" data-cols="9.5,6,10,19.5,33,22"><colgroup><col style="width:9.5%"><col style="width:6%"><col style="width:10%"><col style="width:19.5%"><col style="width:33%"><col style="width:22%"></colgroup><thead><tr><th>날짜</th><th>교시</th><th>교과(차시)</th><th>단원</th><th>학습 내용</th><th>전담·행사·준비물</th></tr></thead>
   <tbody>${detailRows}</tbody></table>
   <h3>3. 주간 안내사항 (가정통신 · 안전 · 준비물)</h3>
-  <div class="feature-box">${esc(wg.notice||"")}</div>`;
+  <div class="feature-box">${esc(wg.notice||"")}</div></div>`;
 }
 
 function docCreativeHtml(grade){
@@ -1335,7 +1335,7 @@ async function exportDocHwpx(kind,opts={}){
   }else{
    const html=buildDocHtml(kind,opts);
    const title=`${S.school.name||"학교"} ${S.school.year} ${meta.label}`;
-   blob=await buildHwpxFromHtml(html,title,meta.landscape);
+   blob=await buildHwpxFromHtml(html,title,meta.landscape,{onePage:kind==="weekly"});
    const prefix=CLEAN_FILE_PREFIX[kind]||kind;
    const subjTag=(kind==="progress_subject"&&(opts.subject||exportProgressSubject))?`_${opts.subject||exportProgressSubject}`:"";
    if(kind==="weekly"&&opts.weekStart){
