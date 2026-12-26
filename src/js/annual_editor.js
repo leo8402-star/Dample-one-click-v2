@@ -1,11 +1,83 @@
 /* ---------- 5단계: 연간시간표 설정 (스쿨마스터 핵심 · 연중 상시 관리 화면) ---------- */
 let annualState={
  page:0,            // 8주 단위 페이지 인덱스
- brush:"국어",       // 현재 선택된 칠하기 과목 ("__reset__" = 기초복원, "__event__" = 행사적용)
+ brush:"국어",       // 드래그용 과목 ("__reset__" = 기초복원, "__event__" = 행사적용)
  brushCrDom:"",     // 창체 하위영역 ("auto"|"club"|"career"|"")
+ selCell:"",        // 작은 시간표 내 클릭 자리바꾸기 선택 셀 ("YYYY-MM-DD|period")
  rangeStart:"",     // 기초시간표 구간 적용 시작일
  rangeEnd:""        // 기초시간표 구간 적용 종료일
 };
+
+function setAnnualCell(cls,sem,iso,p,subj,crDom){
+ const cs=curClassSem(cls,sem);
+ if(!cs.annualOverrides)cs.annualOverrides={};
+ if(subj==="__reset__"){
+  if(cs.annualOverrides[iso]){
+   delete cs.annualOverrides[iso][p];
+   if(!Object.keys(cs.annualOverrides[iso]).length)delete cs.annualOverrides[iso];
+  }
+ }else if(subj==="__event__"){
+  const curL=getAnnualData(cls,sem).lessons.find(l=>l.date===iso);
+  const curSubj=(curL&&curL.cells[p])||"창체";
+  const curMeta=(curL&&curL.cellMeta&&curL.cellMeta[p])||{};
+  if(!cs.annualOverrides[iso])cs.annualOverrides[iso]={};
+  if(curMeta.kind==="event"){
+   const dow=dowOf(iso)-1;
+   const baseSubj=(cs.timetable[p]&&cs.timetable[p][dow])||"";
+   if(curSubj===baseSubj){
+    delete cs.annualOverrides[iso][p];
+    if(!Object.keys(cs.annualOverrides[iso]).length)delete cs.annualOverrides[iso];
+   }else{
+    cs.annualOverrides[iso][p]={subj:curSubj,kind:"edit",note:"",crDom:curSubj==="창체"?(curMeta.crDom||"auto"):""};
+   }
+  }else{
+   cs.annualOverrides[iso][p]={subj:curSubj,kind:"event",note:"행사적용수업",crDom:curSubj==="창체"?(curMeta.crDom||"auto"):""};
+  }
+ }else{
+  if(!cs.annualOverrides[iso])cs.annualOverrides[iso]={};
+  const dow=dowOf(iso)-1;
+  const baseSubj=(cs.timetable[p]&&cs.timetable[p][dow])||"";
+  const isSame=(subj===baseSubj&&!crDom);
+  if(isSame){
+   delete cs.annualOverrides[iso][p];
+   if(!Object.keys(cs.annualOverrides[iso]).length)delete cs.annualOverrides[iso];
+  }else{
+   cs.annualOverrides[iso][p]={subj,kind:"edit",note:"",crDom:subj==="창체"?(crDom||"auto"):""};
+  }
+ }
+ S.sample=false;invalidateCache();save();
+}
+
+function swapAnnualCells(cls,sem,iso1,p1,iso2,p2){
+ if(iso1===iso2&&p1===p2)return false;
+ const cs=curClassSem(cls,sem);
+ const ann=getAnnualData(cls,sem);
+ const L1=ann.lessons.find(l=>l.date===iso1);
+ const L2=ann.lessons.find(l=>l.date===iso2);
+ if(!L1||!L2||p1>=L1.periods||p2>=L2.periods)return false;
+ const s1=L1.cells[p1]||"", m1=(L1.cellMeta&&L1.cellMeta[p1])||{kind:"base"};
+ const s2=L2.cells[p2]||"", m2=(L2.cellMeta&&L2.cellMeta[p2])||{kind:"base"};
+ if(!cs.annualOverrides)cs.annualOverrides={};
+ const applyOne=(iso,p,subj,meta)=>{
+  const dow=dowOf(iso)-1;
+  const baseSubj=(cs.timetable[p]&&cs.timetable[p][dow])||"";
+  const isEvent=(meta.kind==="event");
+  const crDom=subj==="창체"?(meta.crDom||"auto"):"";
+  if(!isEvent&&subj===baseSubj&&!meta.crDom){
+   if(cs.annualOverrides[iso]){
+    delete cs.annualOverrides[iso][p];
+    if(!Object.keys(cs.annualOverrides[iso]).length)delete cs.annualOverrides[iso];
+   }
+  }else{
+   if(!cs.annualOverrides[iso])cs.annualOverrides[iso]={};
+   cs.annualOverrides[iso][p]={subj,kind:isEvent?"event":"edit",note:isEvent?(meta.note||"행사적용수업"):"",crDom};
+  }
+ };
+ applyOne(iso1,p1,s2,m2);
+ applyOne(iso2,p2,s1,m1);
+ S.sample=false;invalidateCache();save();
+ return true;
+}
 
 function shortSubjCode(name,crDom){
  if(!name)return "";
@@ -177,16 +249,26 @@ function renderAnnualEditorTab(){
   </table></div>
  </div>
 
- <!-- 2. 과목 칠하기 팔레트 (클릭 한 번으로 8주 달력 셀을 편하게 수정) -->
+ <!-- 2. 과목 드래그 팔레트 (끌어다 시간표 칸에 놓기 · 시간표 안에서는 클릭 2번으로 바로 순서 바꾸기) -->
  <div class="ae-brush-bar">
-  <span class="small" style="font-weight:800;color:var(--navy)">🖌 클릭해서 채울 과목:</span>
-  ${gd.subjects.filter(s=>s.name!=="창체").map(s=>`<button type="button" class="ae-chip ${annualState.brush===s.name&&!annualState.brushCrDom?"on":""}" style="--c:${COLORS[s.name]||"#e8ecf5"}" data-ae-brush="${esc(s.name)}|">${esc(s.name)}</button>`).join("")}
-  <button type="button" class="ae-chip ${annualState.brush==="창체"&&annualState.brushCrDom==="auto"?"on":""}" style="--c:#fde6c4" data-ae-brush="창체|auto">창체·자율</button>
-  <button type="button" class="ae-chip ${annualState.brush==="창체"&&annualState.brushCrDom==="club"?"on":""}" style="--c:#f5d8e6" data-ae-brush="창체|club">창체·동아</button>
-  <button type="button" class="ae-chip ${annualState.brush==="창체"&&annualState.brushCrDom==="career"?"on":""}" style="--c:#d6eef8" data-ae-brush="창체|career">창체·진로</button>
-  <button type="button" class="ae-chip ${annualState.brush==="__event__"?"on":""}" style="--c:#cfe7ff" data-ae-brush="__event__|">📌 행사적용수업</button>
-  <button type="button" class="ae-chip ${annualState.brush==="__reset__"?"on":""}" style="--c:#f1f3f5" data-ae-brush="__reset__|">↺ 기초시간표 복원</button>
+  <span class="small" style="font-weight:800;color:var(--navy)">✋ 드래그해서 넣기:</span>
+  ${gd.subjects.filter(s=>s.name!=="창체").map(s=>`<button type="button" class="ae-chip" draggable="true" style="--c:${COLORS[s.name]||"#e8ecf5"}" data-ae-drag="${esc(s.name)}|" title="아래 시간표 칸으로 끌어다(드래그) 놓으세요">${esc(s.name)}</button>`).join("")}
+  <button type="button" class="ae-chip" draggable="true" style="--c:#fde6c4" data-ae-drag="창체|auto">창체·자율</button>
+  <button type="button" class="ae-chip" draggable="true" style="--c:#f5d8e6" data-ae-drag="창체|club">창체·동아</button>
+  <button type="button" class="ae-chip" draggable="true" style="--c:#d6eef8" data-ae-drag="창체|career">창체·진로</button>
+  <button type="button" class="ae-chip" draggable="true" style="--c:#cfe7ff" data-ae-drag="__event__|">📌 행사적용수업</button>
+  <button type="button" class="ae-chip" draggable="true" style="--c:#f1f3f5" data-ae-drag="__reset__|">↺ 기초시간표 복원</button>
  </div>
+ ${annualState.selCell?(()=>{
+  const [si,sp]=annualState.selCell.split("|");
+  const sDow=dowOf(si)-1;
+  const sL=getAnnualData(cls,sem).lessons.find(l=>l.date===si);
+  const sSubj=(sL&&sL.cells[+sp])||"";
+  return `<div class="notice info flex-between" style="margin:0 0 10px;padding:7px 12px;font-size:13px">
+   <span>🔄 <b>순서 바꾸기 선택됨:</b> ${si.slice(5)}(${DAYS[sDow]||""}) ${+sp+1}교시 <b>[${esc(sSubj||"빈칸")}]</b> — 바꿀 다른 시간표 칸을 클릭하면 바로 순서가 바뀝니다.</span>
+   <button type="button" class="btn sm sub" id="aeCancelSwapBtn">선택 해제</button>
+  </div>`;
+ })():`<div class="small" style="margin:-6px 0 10px;color:var(--ink2)">💡 <b>사용법:</b> 위 과목 칩을 <b>드래그</b>해 시간표 칸에 놓으면 과목이 바뀝니다. 작은 시간표 안에서는 <b>두 칸을 차례로 클릭(또는 칸↔칸 드래그)</b>하면 바로 순서가 바뀝니다.</div>`}
 
  <!-- 3. 본문 2단: 좌측 8주 연간시간표 그리드 + 우측 단축·휴업·행사 패널 -->
  <div class="ae-layout">
@@ -232,10 +314,12 @@ function renderAnnualEditorTab(){
          const subj=L.cells[pi]||"";
          const meta=(L.cellMeta&&L.cellMeta[pi])||{kind:"base"};
          const code=shortSubjCode(subj,meta.crDom);
-         const cCls=meta.kind==="event"?"ae-c-event":meta.kind==="edit"?"ae-c-edit":"ae-c-base";
+         const cellKey=`${dy.iso}|${pi}`;
+         const isSel=(annualState.selCell===cellKey);
+         const cCls=(meta.kind==="event"?"ae-c-event":meta.kind==="edit"?"ae-c-edit":"ae-c-base")+(isSel?" ae-c-sel":"");
          const bg=meta.kind==="base"&&subj?(COLORS[subj]||"#fff"):"";
-         const tip=`${dy.iso} (${DAYS[dy.d]}) ${pi+1}교시 · ${subj||"빈칸"}${meta.kind==="edit"?" [수정됨: 원 "+meta.baseSubj+"]":""}${meta.note?" ("+meta.note+")":""}${L.event?" · 행사:"+L.event:""}`;
-         return `<td class="ae-cell ${cCls}" ${bg?`style="background:${bg}"`:""} data-ae-cell="${dy.iso}|${pi}" title="${esc(tip)}">${esc(code)}</td>`;
+         const tip=`${dy.iso} (${DAYS[dy.d]}) ${pi+1}교시 · ${subj||"빈칸"}${meta.kind==="edit"?" [수정됨: 원 "+meta.baseSubj+"]":""}${meta.note?" ("+meta.note+")":""}${L.event?" · 행사:"+L.event:""} (클릭: 순서 바꾸기 / 드래그 가능)`;
+         return `<td class="ae-cell ${cCls}" draggable="true" ${bg?`style="background:${bg}"`:""} data-ae-cell="${cellKey}" title="${esc(tip)}">${esc(code)}</td>`;
         }).join("")}
        </tr>`).join("")}
       </tbody>

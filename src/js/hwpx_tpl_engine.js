@@ -1208,3 +1208,382 @@ async function buildCurriculumHwpxFromTemplate(grade){
  }
  return buildZipArchive(outEntries,"application/hwp+zip");
 }
+
+function _setRowAddr(tr,rowIdx){
+ _getTcs(tr).forEach(tc=>{
+  const addr=_firstChild(tc,"cellAddr");
+  if(addr)addr.setAttribute("rowAddr",String(rowIdx));
+ });
+}
+
+/* ---------- 공용: 복제된 첫 문단에서 secPr/ctrl 제거 + pageBreak 설정 ---------- */
+function _clonePageTablePara(protoP,isFirst){
+ const p=protoP.cloneNode(true);
+ _stripLineseg(p);
+ if(!isFirst){
+  p.setAttribute("pageBreak","1");
+  _directChildren(p,"run").forEach(r=>{
+   _directChildren(r,"secPr").forEach(n=>r.removeChild(n));
+   _directChildren(r,"ctrl").forEach(n=>r.removeChild(n));
+  });
+ }else{
+  p.setAttribute("pageBreak","0");
+ }
+ const tbl=elsByLocal(p,"tbl")[0];
+ if(tbl){
+  tbl.setAttribute("pageBreak","CELL");
+  tbl.setAttribute("repeatHeader","1");
+  const pos=_firstChild(tbl,"pos");
+  if(pos)pos.setAttribute("treatAsChar","0");
+ }
+ return p;
+}
+
+/* ---------- 1. 과정중심평가계획표(샘플).hwpx 원본 틀 채우기 엔진 ---------- */
+async function buildAssessmentHwpxFromTemplate(grade,semScope="both"){
+ if(typeof ASSESSMENT_SAMPLE_TPL_B64==="undefined")throw new Error("평가계획표 샘플 틀 데이터가 로드되지 않았습니다.");
+ grade=String(grade||curGradeStr());
+ const gd=S.grades[grade], doc=gd.curriculumDoc, sc=S.school;
+ const targetSems=semScope==="1"?["1학기"]:semScope==="2"?["2학기"]:["1학기","2학기"];
+
+ const rawBytes=_b64ToBytes(ASSESSMENT_SAMPLE_TPL_B64);
+ const zip=await unzipEntries(rawBytes);
+ const secBytes=await zip.read("Contents/section0.xml");
+ const xmlDocument=xmlDoc(secBytes);
+ const secRoot=xmlDocument.documentElement;
+ const protoP=_directChildren(secRoot,"p")[0];
+ if(!protoP)throw new Error("평가계획표 샘플 틀에서 기준 표를 찾지 못했습니다.");
+
+ // 원본 TBL[0]에서 프로토타입 행 추출: R0(제목), R1(학년도·학년), R2(헤더), R3~R5(상/중/하 3행 블록), Rlast(총 횟수)
+ const protoTbl=elsByLocal(protoP,"tbl")[0];
+ const protoTrs=_getTrs(protoTbl);
+ const rowTitleProto=protoTrs[0].cloneNode(true);
+ const rowMetaProto=protoTrs[1].cloneNode(true);
+ const rowHeadProto=protoTrs[2].cloneNode(true);
+ const rowTopProto=protoTrs[3].cloneNode(true);
+ const rowMidProto=protoTrs[4].cloneNode(true);
+ const rowBotProto=protoTrs[5].cloneNode(true);
+ const rowSumProto=protoTrs[protoTrs.length-1].cloneNode(true);
+
+ // 학기 × 교과별 평가 항목 수집
+ const subjOrder=gd.subjects.filter(s=>s.name!=="창체").map(s=>s.name);
+ const evals=doc.evaluations||[];
+ const groups=[];
+ targetSems.forEach(semLbl=>{
+  const semEvals=evals.filter(e=>String(e.sem||"1학기").includes(semLbl.slice(0,1)));
+  const seen=new Set();
+  const orderedSubjs=[...subjOrder,...semEvals.map(e=>e.subject)].filter(sn=>{
+   if(!sn||seen.has(sn))return false;seen.add(sn);return true;
+  });
+  orderedSubjs.forEach(sn=>{
+   const list=semEvals.filter(e=>e.subject===sn);
+   if(list.length)groups.push({semLbl,subject:sn,items:list});
+  });
+ });
+ // 등록된 평가계획이 0건이어도 빈 양식 1장이 안전하게 생성되도록 처리
+ if(!groups.length){
+  const fallbackSubj=subjOrder[0]||"국어";
+  groups.push({
+   semLbl:targetSems[0],
+   subject:fallbackSubj,
+   items:[{
+    timing:"수시",standard:"[성취기준 미등록] 7단계 수행평가 빌더에서 성취기준을 추가해 주세요.",
+    unit:"-",domain:"핵심영역",element:"평가요소를 입력하세요.",
+    lessonLink:typeof buildRuleLessonLink==="function"?buildRuleLessonLink(fallbackSubj,"핵심영역","","관찰평가·서술·논술형",""):"",
+    levels:{very:"상 도달 기준",good:"중 도달 기준",effort:"하 도달 기준"}
+   }]
+  });
+ }
+
+ // 기존 문단 비우고 그룹별 표 생성 (원본 서식·테두리·폰트 100% 보존)
+ _directChildren(secRoot,"p").forEach(ch=>secRoot.removeChild(ch));
+
+ groups.forEach((grp,gIdx)=>{
+  const pNode=_clonePageTablePara(protoP,gIdx===0);
+  const tbl=elsByLocal(pNode,"tbl")[0];
+  _getTrs(tbl).forEach(tr=>tbl.removeChild(tr));
+
+  const subjTitle=grp.subject==="학교자율시간"
+   ?"학교자율시간 교수학습 및 평가 운영계획"
+   :`${grp.subject}과 교수학습 및 평가 운영계획`;
+
+  const r0=rowTitleProto.cloneNode(true);
+  _setCell(r0,0,subjTitle);
+  _setRowAddr(r0,0);
+  tbl.appendChild(r0);
+
+  const r1=rowMetaProto.cloneNode(true);
+  _setCell(r1,0,`${sc.year}학년도 ${grp.semLbl}`);
+  _setCell(r1,6,`${grade}학년`);
+  _setRowAddr(r1,1);
+  tbl.appendChild(r1);
+
+  const r2=rowHeadProto.cloneNode(true);
+  _setRowAddr(r2,2);
+  tbl.appendChild(r2);
+
+  let rowIdx=3;
+  let totalH=5500;
+  grp.items.forEach(ev=>{
+   const lv=ev.levels||{};
+   const linkTxt=(ev.lessonLink&&ev.lessonLink.trim())
+    ?ev.lessonLink.trim()
+    :(typeof buildRuleLessonLink==="function"
+      ?buildRuleLessonLink(ev.subject||grp.subject,ev.domain||"",ev.unit||"",ev.method||"",ev.standard||"")
+      :`[수업 연계 과정중심평가]\n⇒(${ev.method||"관찰평가·서술·논술형"}) 정규 수업 중 수행 및 과정 중 피드백·자기평가 실시`);
+
+   const rt=rowTopProto.cloneNode(true);
+   _setCell(rt,0,ev.timing||"수시");
+   _setCell(rt,1,ev.standard||"");
+   _setCell(rt,2,ev.unit||"-");
+   _setCell(rt,3,ev.domain||"핵심영역");
+   _setCell(rt,4,ev.element||"-");
+   _setCell(rt,5,linkTxt);
+   _setCell(rt,7,"상");
+   _setCell(rt,8,lv.very||"-");
+   _setRowAddr(rt,rowIdx++);
+   tbl.appendChild(rt);
+
+   const rm=rowMidProto.cloneNode(true);
+   _setCell(rm,7,"중");
+   _setCell(rm,8,lv.good||"-");
+   _setRowAddr(rm,rowIdx++);
+   tbl.appendChild(rm);
+
+   const rb=rowBotProto.cloneNode(true);
+   _setCell(rb,7,"하");
+   _setCell(rb,8,lv.effort||"-");
+   _setRowAddr(rb,rowIdx++);
+   tbl.appendChild(rb);
+
+   totalH+=12500;
+  });
+
+  const rSum=rowSumProto.cloneNode(true);
+  _setCell(rSum,0,`▶ ${grp.semLbl} ${grp.subject} 총 횟수: ${grp.items.length}회  (정규 수업 내 과정중심평가 · 과제형 금지 · 학업성적관리위원회 심의)`);
+  _setRowAddr(rSum,rowIdx++);
+  tbl.appendChild(rSum);
+
+  tbl.setAttribute("rowCnt",String(rowIdx));
+  const sz=_firstChild(tbl,"sz");
+  if(sz)sz.setAttribute("height",String(totalH+1500));
+  secRoot.appendChild(pNode);
+ });
+
+ _assignUniqueIds(secRoot);
+ let secXmlOut=new XMLSerializer().serializeToString(xmlDocument);
+ if(!secXmlOut.startsWith("<?xml"))secXmlOut='<?xml version="1.0" encoding="UTF-8" standalone="yes" ?>'+secXmlOut;
+
+ const enc=new TextEncoder();
+ const semTag=semScope==="1"?"1학기":semScope==="2"?"2학기":"1·2학기";
+ const docTitle=`${sc.year}학년도 ${grade}학년 ${semTag} 과정중심 교수학습 및 평가 운영계획`;
+ const prvText=groups.map(g=>`${g.subject}과 교수학습 및 평가 운영계획 (${sc.year}학년도 ${g.semLbl} ${grade}학년 · ${g.items.length}회)`).join("\n");
+
+ const names=[...zip.names].sort((a,b)=>(a==="mimetype"?-1:0)-(b==="mimetype"?-1:0));
+ const outEntries=[];
+ for(const name of names){
+  let data;
+  if(name==="Contents/section0.xml")data=enc.encode(secXmlOut);
+  else if(name==="Preview/PrvText.txt")data=enc.encode(prvText);
+  else if(name==="Contents/content.hpf"){
+   let hpf=new TextDecoder("utf-8").decode(await zip.read(name));
+   hpf=hpf.replace(/<opf:title>[^<]*<\/opf:title>/,`<opf:title>${xmlEsc(docTitle)}</opf:title>`);
+   data=enc.encode(hpf);
+  }else data=await zip.read(name);
+  outEntries.push({name,data,store:name==="mimetype"});
+ }
+ return buildZipArchive(outEntries,"application/hwp+zip");
+}
+
+/* ---------- 2. 진도표(샘플).hwpx 원본 틀 채우기 엔진 ---------- */
+async function buildProgressHwpxFromTemplate(cls,semScope="both",subjectFilter=""){
+ if(typeof PROGRESS_SAMPLE_TPL_B64==="undefined")throw new Error("진도표 샘플 틀 데이터가 로드되지 않았습니다.");
+ cls=cls||curClass();
+ const gd=S.grades[String(cls.grade)], sc=S.school;
+ const targetSems=semScope==="1"?[1]:semScope==="2"?[2]:[1,2];
+
+ const rawBytes=_b64ToBytes(PROGRESS_SAMPLE_TPL_B64);
+ const zip=await unzipEntries(rawBytes);
+ const secBytes=await zip.read("Contents/section0.xml");
+ const xmlDocument=xmlDoc(secBytes);
+ const secRoot=xmlDocument.documentElement;
+ const protoP=_directChildren(secRoot,"p")[0];
+ if(!protoP)throw new Error("진도표 샘플 틀에서 기준 표를 찾지 못했습니다.");
+
+ const protoTbl=elsByLocal(protoP,"tbl")[0];
+ const protoTrs=_getTrs(protoTbl);
+ const rowTitleProto=protoTrs[0].cloneNode(true);
+ const rowMetaProto=protoTrs[1].cloneNode(true);
+ const rowHeadProto=protoTrs[2].cloneNode(true);
+ // R3에서 7개 셀(c0,c1,c2,c3[2x1],c5,c6,c7) 프로토타입 추출 후 모든 rowSpan=1로 정규화
+ const rowDataProto=protoTrs[3].cloneNode(true);
+ _getTcs(rowDataProto).forEach(tc=>{
+  const sp=_firstChild(tc,"cellSpan");
+  if(sp)sp.setAttribute("rowSpan","1");
+  const csz=_firstChild(tc,"cellSz");
+  if(csz)csz.setAttribute("height","2200");
+ });
+ const rowSumProto=protoTrs[protoTrs.length-1].cloneNode(true);
+
+ // 학기별 주차 계산 헬퍼
+ const weekNumOf=(sem,iso)=>{
+  if(!iso)return "";
+  const [st]=semRange(sem);
+  if(!st)return "";
+  const stDow=dowOf(st);
+  const monOff=stDow===0?-6:1-stDow;
+  const firstMon=addDaysStr(st,monOff);
+  const d1=parseDateStr(firstMon), d2=parseDateStr(iso);
+  if(!d1||!d2)return "";
+  const diff=Math.floor((Date.UTC(d2.y,d2.m-1,d2.d)-Date.UTC(d1.y,d1.m-1,d1.d))/86400000);
+  return String(Math.max(1,Math.floor(diff/7)+1));
+ };
+ const fmtShortDate=iso=>{
+  if(!iso)return "";
+  const p=parseDateStr(iso);
+  if(!p)return iso;
+  const dow=dowOf(iso);
+  return `${p.m}.${p.d}(${DAYS[dow-1]||""})`;
+ };
+
+ // 대상 (학기, 과목) 목록 생성
+ const tables=[];
+ targetSems.forEach(sem=>{
+  const cs=curClassSem(cls,sem);
+  const ann=getAnnualData(cls,sem);
+  // 과목별 수업 날짜 목록 매핑
+  const dateMap={};
+  ann.lessons.forEach(l=>{
+   l.cells.forEach((sn,pi)=>{
+    if(!sn)return;
+    if(!dateMap[sn])dateMap[sn]=[];
+    const meta=(l.cellMeta&&l.cellMeta[pi])||{};
+    dateMap[sn].push({date:l.date,event:meta.kind==="event"?(meta.note||l.event||"행사"):""});
+   });
+  });
+
+  const targetSubjs=subjectFilter
+   ?gd.subjects.filter(s=>s.name===subjectFilter)
+   :gd.subjects;
+
+  targetSubjs.forEach(s=>{
+   const items=(cs.progress||[]).filter(p=>!p.excess&&p.subject===s.name).sort((a,b)=>a.seq-b.seq);
+   if(!items.length&&!subjectFilter)return;
+   // 단원별 총 차시 계산 (1/4, 2/4 ... 형식)
+   const unitTotals={};
+   items.forEach(p=>{const u=p.unit||"핵심 학습";unitTotals[u]=(unitTotals[u]||0)+1;});
+   const unitSeen={};
+   const dList=dateMap[s.name]||[];
+
+   const rows=items.map((p,idx)=>{
+    const u=p.unit||"핵심 학습";
+    unitSeen[u]=(unitSeen[u]||0)+1;
+    const slot=dList[idx]||null;
+    const iso=slot?slot.date:"";
+    const wk=weekNumOf(sem,iso);
+    const sDom=p.safetyId?SAFETY_7_DOMAINS.find(d=>d.id===p.safetyId):null;
+    const remarks=[
+     sDom?`[안전:${sDom.name}]`:"",
+     ...(p.tags||[]).map(t=>`◈${t}`),
+     slot&&slot.event?`◈${slot.event}`:"",
+     p.memo||""
+    ].filter(Boolean).join(" ");
+    return {
+     wk,
+     dateTxt:fmtShortDate(iso),
+     unit:u,
+     title:p.title||"",
+     chasi:`${unitSeen[u]}/${unitTotals[u]}`,
+     pages:p.pages||"",
+     remark:remarks
+    };
+   });
+   tables.push({sem,subject:s.name,publisher:s.publisher||"",rows});
+  });
+ });
+
+ if(!tables.length){
+  tables.push({sem:targetSems[0],subject:subjectFilter||(gd.subjects[0]&&gd.subjects[0].name)||"국어",publisher:"",rows:[]});
+ }
+
+ _directChildren(secRoot,"p").forEach(ch=>secRoot.removeChild(ch));
+
+ tables.forEach((tb,tIdx)=>{
+  const pNode=_clonePageTablePara(protoP,tIdx===0);
+  const tbl=elsByLocal(pNode,"tbl")[0];
+  _getTrs(tbl).forEach(tr=>tbl.removeChild(tr));
+
+  const r0=rowTitleProto.cloneNode(true);
+  _setCell(r0,0,`${tb.subject} 교육과정 연간지도계획`);
+  _setRowAddr(r0,0);
+  tbl.appendChild(r0);
+
+  const r1=rowMetaProto.cloneNode(true);
+  _setCell(r1,0,`${sc.year}학년도 ${tb.sem}학기`);
+  _setCell(r1,4,`${cls.grade}학년 ${cls.classNo}반`);
+  _setRowAddr(r1,1);
+  tbl.appendChild(r1);
+
+  const r2=rowHeadProto.cloneNode(true);
+  _setRowAddr(r2,2);
+  tbl.appendChild(r2);
+
+  const dataRows=tb.rows.length?tb.rows:[{wk:"-",dateTxt:"-",unit:"-",title:"등록된 차시가 없습니다.",chasi:"-",pages:"",remark:""}];
+  const wkKeys=[], unitKeys=[];
+  dataRows.forEach((row,ri)=>{
+   const tr=rowDataProto.cloneNode(true);
+   _setCell(tr,0,row.wk);
+   _setCell(tr,1,row.dateTxt);
+   _setCell(tr,2,row.unit);
+   _setCell(tr,3,row.title);
+   _setCell(tr,5,row.chasi);
+   _setCell(tr,6,row.pages);
+   _setCell(tr,7,row.remark);
+   _setRowAddr(tr,3+ri);
+   tbl.appendChild(tr);
+   wkKeys.push(row.wk?`w:${row.wk}`:`u:${ri}`);
+   unitKeys.push(row.unit?`u:${row.unit}`:`x:${ri}`);
+  });
+
+  // 원본 진도표(샘플)처럼 같은 주(col 0), 같은 단원명(col 2) 연속 행을 깔끔하게 병합!
+  _mergeByGroupKey(tbl,3,3+dataRows.length,0,wkKeys);
+  _mergeByGroupKey(tbl,3,3+dataRows.length,2,unitKeys);
+
+  const rSum=rowSumProto.cloneNode(true);
+  _setCell(rSum,0,`▶ ${tb.sem}학기 총 시수: ${tb.rows.length} 시간${tb.publisher?`   (출판사: ${tb.publisher})`:""}`);
+  _setRowAddr(rSum,3+dataRows.length);
+  tbl.appendChild(rSum);
+
+  const totalRows=3+dataRows.length+1;
+  tbl.setAttribute("rowCnt",String(totalRows));
+  const sz=_firstChild(tbl,"sz");
+  if(sz)sz.setAttribute("height",String(5800+dataRows.length*2200+1400));
+  secRoot.appendChild(pNode);
+ });
+
+ _assignUniqueIds(secRoot);
+ let secXmlOut=new XMLSerializer().serializeToString(xmlDocument);
+ if(!secXmlOut.startsWith("<?xml"))secXmlOut='<?xml version="1.0" encoding="UTF-8" standalone="yes" ?>'+secXmlOut;
+
+ const enc=new TextEncoder();
+ const semTag=semScope==="1"?"1학기":semScope==="2"?"2학기":"1·2학기";
+ const subjTag=subjectFilter||"전과목";
+ const docTitle=`${sc.year}학년도 ${cls.grade}학년 ${cls.classNo}반 ${semTag} ${subjTag} 진도표`;
+ const prvText=tables.map(t=>`${t.subject} 교육과정 연간지도계획 (${sc.year}학년도 ${t.sem}학기 ${cls.grade}학년 ${cls.classNo}반 · ${t.rows.length}시간)`).join("\n");
+
+ const names=[...zip.names].sort((a,b)=>(a==="mimetype"?-1:0)-(b==="mimetype"?-1:0));
+ const outEntries=[];
+ for(const name of names){
+  let data;
+  if(name==="Contents/section0.xml")data=enc.encode(secXmlOut);
+  else if(name==="Preview/PrvText.txt")data=enc.encode(prvText);
+  else if(name==="Contents/content.hpf"){
+   let hpf=new TextDecoder("utf-8").decode(await zip.read(name));
+   hpf=hpf.replace(/<opf:title>[^<]*<\/opf:title>/,`<opf:title>${xmlEsc(docTitle)}</opf:title>`);
+   data=enc.encode(hpf);
+  }else data=await zip.read(name);
+  outEntries.push({name,data,store:name==="mimetype"});
+ }
+ return buildZipArchive(outEntries,"application/hwp+zip");
+}
+

@@ -5,7 +5,8 @@ const TAB_RENDERERS=[
 ];
 let selectedExportGrades=["1","2","3","4","5","6"];
 let exportProgressSubject="국어";
-let evalBuilder={subject:"국어",domain:"",unit:"",selectedStds:[],methods:["서술·논술형","관찰평가"],sem:"1학기",timing:"4월",element:"",scale:"3",levels:{very:"",good:"",normal:"",effort:""}};
+let exportSemScope="both"; // "1" | "2" | "both"
+let evalBuilder={subject:"국어",domain:"",unit:"",selectedStds:[],methods:["서술·논술형","관찰평가"],sem:"1학기",timing:"4월",element:"",lessonLink:"",scale:"3",levels:{very:"",good:"",normal:"",effort:""}};
 
 let toastHtml="";
 function showToast(msg,kind="ok"){
@@ -585,6 +586,15 @@ function bindAll(){
  };
  $$("[data-del-cract]").forEach(b=>b.onclick=()=>{curGradeObj().creative.activities.splice(+b.dataset.delCract,1);save();render();});
 
+ // 6단계: 교육과정 내용에 어울리게 진도·안전(51)·범교과 일괄 재분배
+ const redistBtn=$("#redistributeCurrBtn");
+ if(redistBtn)redistBtn.onclick=()=>{
+  const cls=curClass();
+  const r=redistributeCurriculumByContent(cls);
+  showToast(`✔ ${classLabel(cls)} 교육과정 내용에 어울리게 재분배 완료! (1·2학기 진도 ${r.progressCount}차시 · 안전 ${r.safetyCount}차시 · 범교과 ${r.topicCount}건 교과/단원 적합 배정)`,"ok");
+  render();
+ };
+
  // 탭 5: 안전 51차시 & 범교과
  const autoSaf=$("#autoAssignSafety");
  if(autoSaf)autoSaf.onclick=()=>{
@@ -750,11 +760,14 @@ function bindAll(){
  const ebAutoRubric=$("#ebAutoRubricBtn");
  if(ebAutoRubric)ebAutoRubric.onclick=()=>{
   if(!evalBuilder.selectedStds.length){showToast("⚠ 먼저 ④ 2022 개정 성취기준 원문을 1개 이상 체크해 주세요.","warn");return;}
-  const res=buildRuleRubricFromStandard(evalBuilder.selectedStds[0]);
+  const unit=($("#ebUnitInp")?.value||evalBuilder.unit||"").trim();
+  const method=evalBuilder.methods.length?evalBuilder.methods.join("·"):"관찰평가·서술·논술형";
+  const res=buildRuleRubricFromStandard(evalBuilder.selectedStds[0],evalBuilder.subject,evalBuilder.domain,unit,method);
   const lv=res.levels||{};
   evalBuilder.element=res.element||"";
+  evalBuilder.lessonLink=res.lessonLink||"";
   evalBuilder.levels={very:lv.very||"",good:lv.good||"",normal:"",effort:lv.effort||""};
-  showToast("✔ 선택한 성취기준 원문 기반 상·중·하 성취수준을 자동 생성했습니다.","ok");
+  showToast("✔ 선택한 성취기준 원문 기반 평가요소·수업연계·상·중·하 기준을 자동 생성했습니다.","ok");
   render();
  };
  const ebAiRubric=$("#ebAiRubricBtn");
@@ -762,18 +775,20 @@ function bindAll(){
   if(!geminiKey()){modalState={type:"api"};render();return;}
   if(!evalBuilder.selectedStds.length){showToast("⚠ 먼저 ④ 2022 개정 성취기준 원문을 1개 이상 체크해 주세요.","warn");return;}
   const unit=($("#ebUnitInp")?.value||evalBuilder.unit||"").trim();
+  const method=evalBuilder.methods.length?evalBuilder.methods.join("·"):"관찰평가·서술·논술형";
   geminiBusy=true;render();
   try{
-   const res=await generateRubricWithGemini(evalBuilder.subject,evalBuilder.domain,unit,evalBuilder.selectedStds.join(" / "));
+   const res=await generateRubricWithGemini(evalBuilder.subject,evalBuilder.domain,unit,evalBuilder.selectedStds.join(" / "),method);
    const lv=res.levels||{};
    if(res.element)evalBuilder.element=res.element;
+   if(res.lessonLink)evalBuilder.lessonLink=res.lessonLink;
    evalBuilder.levels={
     very:lv.very||evalBuilder.levels.very,
     good:lv.good||evalBuilder.levels.good,
     normal:"",
     effort:lv.effort||evalBuilder.levels.effort
    };
-   showToast("✔ 성취기준 원문 범위 내에서 AI가 상·중·하 성취수준을 다듬었습니다.","ok");
+   showToast("✔ 성취기준 원문 범위 내에서 AI가 수업·평가 연계 및 상·중·하 기준을 다듬었습니다.","ok");
   }catch(e){
    showToast("⚠ AI 성취수준 생성 실패: "+e.message,"err");
   }finally{
@@ -784,7 +799,9 @@ function bindAll(){
  if(ebAdd)ebAdd.onclick=()=>{
   const unit=($("#ebUnitInp")?.value||evalBuilder.unit||"").trim();
   let element=($("#ebElementInp")?.value||evalBuilder.element||"").trim();
+  let lessonLink=($("#ebLessonLinkInp")?.value||evalBuilder.lessonLink||"").trim();
   if(!evalBuilder.selectedStds.length){showToast("⚠ ④ 실제 2022 개정 성취기준 원문을 1개 이상 체크해 주세요.","warn");return;}
+  const method=evalBuilder.methods.length?evalBuilder.methods.join("·"):"관찰평가·서술·논술형";
   let lv={
    very:($("#ebLvVery")?.value||evalBuilder.levels.very||"").trim(),
    good:($("#ebLvGood")?.value||evalBuilder.levels.good||"").trim(),
@@ -792,12 +809,13 @@ function bindAll(){
    effort:($("#ebLvEffort")?.value||evalBuilder.levels.effort||"").trim()
   };
   if(!lv.very&&!lv.good&&!lv.effort){
-   const auto=buildRuleRubricFromStandard(evalBuilder.selectedStds[0]);
+   const auto=buildRuleRubricFromStandard(evalBuilder.selectedStds[0],evalBuilder.subject,evalBuilder.domain,unit,method);
    const alv=auto.levels||{};
    if(!element)element=auto.element||"";
+   if(!lessonLink)lessonLink=auto.lessonLink||"";
    lv={very:alv.very||"",good:alv.good||"",normal:"",effort:alv.effort||""};
   }
-  const method=evalBuilder.methods.length?evalBuilder.methods.join("·"):"관찰평가·서술·논술형";
+  if(!lessonLink)lessonLink=buildRuleLessonLink(evalBuilder.subject,evalBuilder.domain,unit,method,evalBuilder.selectedStds[0]);
   curGradeObj().curriculumDoc.evaluations.push({
    subject:evalBuilder.subject,
    sem:evalBuilder.sem,
@@ -805,57 +823,88 @@ function bindAll(){
    unit:unit||"-",
    standard:evalBuilder.selectedStds.join(" / "),
    element,
+   lessonLink,
    method,
    timing:evalBuilder.timing||"수시",
    scale:"3",
    levels:lv
   });
-  evalBuilder.selectedStds=[];evalBuilder.element="";evalBuilder.levels={very:"",good:"",normal:"",effort:""};
+  evalBuilder.selectedStds=[];evalBuilder.element="";evalBuilder.lessonLink="";evalBuilder.levels={very:"",good:"",normal:"",effort:""};
   S.sample=false;save();
   showToast(`✔ ${evalBuilder.subject} [${evalBuilder.domain}] 영역 과정중심 수행평가(상·중·하)를 추가했습니다.`,"ok");
   render();
  };
  $$("[data-del-evplan]").forEach(b=>b.onclick=()=>{curGradeObj().curriculumDoc.evaluations.splice(+b.dataset.delEvplan,1);save();render();});
 
- // 5단계: 연간시간표 설정 (스쿨마스터 핵심 · 연중 상시 관리)
- $$("[data-ae-brush]").forEach(b=>b.onclick=()=>{
-  const [subj,crDom]=b.dataset.aeBrush.split("|");
-  annualState.brush=subj;annualState.brushCrDom=crDom||"";
-  render();
+ // 5단계: 연간시간표 설정 (과목 칩 드래그 투입 + 작은 시간표 클릭/드래그 자리바꾸기 + 주간학습안내 연동)
+ $$("[data-ae-drag]").forEach(el=>{
+  el.ondragstart=e=>{
+   e.dataTransfer.effectAllowed="copy";
+   e.dataTransfer.setData("text/plain","brush|"+el.dataset.aeDrag);
+  };
  });
- $$("[data-ae-page]").forEach(b=>b.onclick=()=>{annualState.page=+b.dataset.aePage;render();});
+ // 통계표 과목 헤더도 드래그 지원 (편의성)
+ $$("[data-ae-brush]").forEach(el=>{
+  el.setAttribute("draggable","true");
+  el.ondragstart=e=>{
+   e.dataTransfer.effectAllowed="copy";
+   e.dataTransfer.setData("text/plain","brush|"+el.dataset.aeBrush);
+  };
+ });
+ $$("[data-ae-page]").forEach(b=>b.onclick=()=>{annualState.page=+b.dataset.aePage;annualState.selCell="";render();});
  const aePrev=$("#aePrevPage"), aeNext=$("#aeNextPage");
- if(aePrev)aePrev.onclick=()=>{annualState.page=Math.max(0,annualState.page-1);render();};
- if(aeNext)aeNext.onclick=()=>{annualState.page=annualState.page+1;render();};
+ if(aePrev)aePrev.onclick=()=>{annualState.page=Math.max(0,annualState.page-1);annualState.selCell="";render();};
+ if(aeNext)aeNext.onclick=()=>{annualState.page=annualState.page+1;annualState.selCell="";render();};
+ const aeCancelSwap=$("#aeCancelSwapBtn");
+ if(aeCancelSwap)aeCancelSwap.onclick=()=>{annualState.selCell="";render();};
 
- $$("[data-ae-cell]").forEach(td=>td.onclick=()=>{
-  const [iso,pStr]=td.dataset.aeCell.split("|");
+ $$("[data-ae-cell]").forEach(td=>{
+  const cellKey=td.dataset.aeCell;
+  const [iso,pStr]=cellKey.split("|");
   const p=+pStr;
-  const cls=curClass(), sem=curSem(), cs=curClassSem(cls,sem);
-  if(!cs.annualOverrides)cs.annualOverrides={};
-  if(annualState.brush==="__reset__"){
-   if(cs.annualOverrides[iso]){
-    delete cs.annualOverrides[iso][p];
-    if(!Object.keys(cs.annualOverrides[iso]).length)delete cs.annualOverrides[iso];
+  // 클릭: 작은 시간표 내 바로 순서 바꾸기 (1번 클릭 선택 → 2번 클릭 맞바꾸기)
+  td.onclick=()=>{
+   if(!annualState.selCell){
+    annualState.selCell=cellKey;
+    render();
+    return;
    }
-  }else if(annualState.brush==="__event__"){
-   const curCell=getAnnualData(cls,sem).lessons.find(l=>l.date===iso);
-   const curSubj=(curCell&&curCell.cells[p])||"창체";
-   if(!cs.annualOverrides[iso])cs.annualOverrides[iso]={};
-   cs.annualOverrides[iso][p]={subj:curSubj,kind:"event",note:"행사적용수업",crDom:curSubj==="창체"?"auto":""};
-  }else{
-   if(!cs.annualOverrides[iso])cs.annualOverrides[iso]={};
-   const dow=dowOf(iso)-1;
-   const baseSubj=(cs.timetable[p]&&cs.timetable[p][dow])||"";
-   const isSame=(annualState.brush===baseSubj&&!annualState.brushCrDom);
-   if(isSame){
-    delete cs.annualOverrides[iso][p];
-    if(!Object.keys(cs.annualOverrides[iso]).length)delete cs.annualOverrides[iso];
-   }else{
-    cs.annualOverrides[iso][p]={subj:annualState.brush,kind:"edit",note:"",crDom:annualState.brush==="창체"?(annualState.brushCrDom||"auto"):""};
+   if(annualState.selCell===cellKey){
+    annualState.selCell="";
+    render();
+    return;
    }
-  }
-  S.sample=false;invalidateCache();save();render();
+   const [i1,p1]=annualState.selCell.split("|");
+   swapAnnualCells(curClass(),curSem(),i1,+p1,iso,p);
+   annualState.selCell="";
+   showToast(`✔ ${i1.slice(5)} ${+p1+1}교시 ↔ ${iso.slice(5)} ${p+1}교시 순서를 바꿨습니다.`,"ok");
+   render();
+  };
+  // 드래그: 셀↔셀 맞바꾸기 및 위 과목칩 드래그 투입
+  td.ondragstart=e=>{
+   e.dataTransfer.effectAllowed="move";
+   e.dataTransfer.setData("text/plain","cell|"+cellKey);
+  };
+  td.ondragover=e=>{e.preventDefault();td.classList.add("ae-c-drop");};
+  td.ondragleave=()=>td.classList.remove("ae-c-drop");
+  td.ondrop=e=>{
+   e.preventDefault();
+   td.classList.remove("ae-c-drop");
+   const raw=e.dataTransfer.getData("text/plain")||"";
+   if(raw.startsWith("brush|")){
+    const [,subj,crDom]=raw.split("|");
+    setAnnualCell(curClass(),curSem(),iso,p,subj,crDom||"");
+    annualState.selCell="";
+    render();
+   }else if(raw.startsWith("cell|")){
+    const [,i1,p1]=raw.split("|");
+    if(swapAnnualCells(curClass(),curSem(),i1,+p1,iso,p)){
+     annualState.selCell="";
+     showToast(`✔ ${i1.slice(5)} ${+p1+1}교시 ↔ ${iso.slice(5)} ${p+1}교시 순서를 바꿨습니다.`,"ok");
+     render();
+    }
+   }
+  };
  });
 
  const aeAuto=$("#aeAutoBalanceBtn");
@@ -915,12 +964,12 @@ function bindAll(){
   S.sample=false;invalidateCache();save();render();
  });
 
- // 5단계 주 클릭 → 주간학습안내 모달 열기 / 음영 ON·OFF / 즉시 수정 반영 / HWPX / 바로 인쇄
+ // 5단계 주 클릭 → 주간학습안내 모달 열기 / 음영 ON·OFF / 시간표 연동 수정 / 즉시 수정 반영 / HWPX / 바로 인쇄
  $$("[data-ae-open-week]").forEach(el=>{
   const openWk=()=>{
    const [weekMon,wkNoStr]=el.dataset.aeOpenWeek.split("|");
    toastMsg="";toastHtml="";
-   modalState={type:"weeklyGuide",weekMon,wkNo:+wkNoStr||0};
+   modalState={type:"weeklyGuide",weekMon,wkNo:+wkNoStr||0,selSlot:""};
    render();
   };
   el.onclick=openWk;
@@ -964,6 +1013,81 @@ function bindAll(){
    if(!silent)showToast(`✔ ${modalState.wkNo?modalState.wkNo+"주 ":""}주간학습안내 수정 내용을 반영했습니다${updated?` (진도·비고 ${updated}건 반영)`:""}.`,"ok");
   };
 
+  // 주간학습안내 창 내 시간표 클릭 스왑 / 드래그 스왑 / 과목 변경 → 5단계 작은 시간표 즉시 연동!
+  $$("[data-wg-slot]").forEach(td=>{
+   const sk=td.dataset.wgSlot;
+   const [iso,pStr]=sk.split("|");
+   const p=+pStr;
+   td.onclick=()=>{
+    saveWeeklyEditsFromDom(true);
+    if(!modalState.selSlot){
+     modalState.selSlot=sk;
+     render();
+     return;
+    }
+    if(modalState.selSlot===sk){
+     modalState.selSlot="";
+     render();
+     return;
+    }
+    const [i1,p1]=modalState.selSlot.split("|");
+    if(swapAnnualCells(curClass(),curSem(),i1,+p1,iso,p)){
+     modalState.selSlot="";
+     showToast(`✔ ${i1.slice(5)} ${+p1+1}교시 ↔ ${iso.slice(5)} ${p+1}교시 순서를 변경했습니다 (5단계 연간시간표 자동 연동).`,"ok");
+     render();
+    }
+   };
+   td.ondragstart=e=>{
+    e.dataTransfer.effectAllowed="move";
+    e.dataTransfer.setData("text/plain","wgslot|"+sk);
+   };
+   td.ondragover=e=>{e.preventDefault();td.classList.add("wg-slot-drop");};
+   td.ondragleave=()=>td.classList.remove("wg-slot-drop");
+   td.ondrop=e=>{
+    e.preventDefault();
+    td.classList.remove("wg-slot-drop");
+    const raw=e.dataTransfer.getData("text/plain")||"";
+    if(raw.startsWith("wgslot|")){
+     saveWeeklyEditsFromDom(true);
+     const [,i1,p1]=raw.split("|");
+     if(swapAnnualCells(curClass(),curSem(),i1,+p1,iso,p)){
+      modalState.selSlot="";
+      showToast(`✔ ${i1.slice(5)} ${+p1+1}교시 ↔ ${iso.slice(5)} ${p+1}교시 순서를 변경했습니다 (5단계 연간시간표 자동 연동).`,"ok");
+      render();
+     }
+    }
+   };
+  });
+  const wgApply=$("#wgSlotApplyBtn"), wgEv=$("#wgSlotEvBtn"), wgReset=$("#wgSlotResetBtn"), wgCancel=$("#wgSlotCancelBtn");
+  if(wgApply&&modalState.selSlot)wgApply.onclick=()=>{
+   saveWeeklyEditsFromDom(true);
+   const [si,sp]=modalState.selSlot.split("|");
+   const newSubj=$("#wgSlotSubjSel")?.value||"";
+   if(newSubj){
+    setAnnualCell(curClass(),curSem(),si,+sp,newSubj,"");
+    modalState.selSlot="";
+    showToast(`✔ ${si.slice(5)} ${+sp+1}교시를 [${newSubj}] 과목으로 변경했습니다 (5단계 연간시간표 자동 연동).`,"ok");
+    render();
+   }
+  };
+  if(wgEv&&modalState.selSlot)wgEv.onclick=()=>{
+   saveWeeklyEditsFromDom(true);
+   const [si,sp]=modalState.selSlot.split("|");
+   setAnnualCell(curClass(),curSem(),si,+sp,"__event__","");
+   modalState.selSlot="";
+   showToast(`✔ ${si.slice(5)} ${+sp+1}교시 행사수업 표시를 전환했습니다 (5단계 연간시간표 자동 연동).`,"ok");
+   render();
+  };
+  if(wgReset&&modalState.selSlot)wgReset.onclick=()=>{
+   saveWeeklyEditsFromDom(true);
+   const [si,sp]=modalState.selSlot.split("|");
+   setAnnualCell(curClass(),curSem(),si,+sp,"__reset__","");
+   modalState.selSlot="";
+   showToast(`✔ ${si.slice(5)} ${+sp+1}교시를 기초시간표로 복원했습니다.`,"ok");
+   render();
+  };
+  if(wgCancel)wgCancel.onclick=()=>{modalState.selSlot="";render();};
+
   $$("[data-wg-unit],[data-wg-title],[data-wg-note],#wgNoticeInp").forEach(el=>{
    el.onchange=()=>saveWeeklyEditsFromDom(true);
   });
@@ -978,7 +1102,7 @@ function bindAll(){
    const wks=buildAnnualEditorWeeks(curClass(),curSem()).weeks;
    const idx=wks.findIndex(w=>w.mon===modalState.weekMon);
    const nxt=wks[idx+delta];
-   if(nxt){toastMsg="";toastHtml="";modalState={type:"weeklyGuide",weekMon:nxt.mon,wkNo:nxt.wkNo};render();}
+   if(nxt){toastMsg="";toastHtml="";modalState={type:"weeklyGuide",weekMon:nxt.mon,wkNo:nxt.wkNo,selSlot:""};render();}
   };
   const wgPrev=$("#wgPrevWeek"), wgNext=$("#wgNextWeek");
   if(wgPrev)wgPrev.onclick=()=>shiftWeek(-1);
@@ -1026,7 +1150,8 @@ function bindAll(){
   }
  };
 
- // 9단계: 교과별 단독 진도표 과목 선택 · 학교 틀 채우기 · 제출물 · 나이스 대조
+ // 9단계: 학기 출력 범위 · 교과별 단독 진도표 과목 선택 · 학교 틀 채우기 · 제출물 · 나이스 대조
+ $$("[data-exp-sem-scope]").forEach(b=>b.onclick=()=>{exportSemScope=b.dataset.expSemScope;render();});
  const expSubjSel=$("#exportProgSubjSel");
  if(expSubjSel)expSubjSel.onchange=()=>{exportProgressSubject=expSubjSel.value;};
 

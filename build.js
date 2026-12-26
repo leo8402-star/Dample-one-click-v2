@@ -12,6 +12,7 @@ const jsFiles = [
  "src/js/parsers.js",
  "src/js/export_zip.js",
  "src/js/hwpx_master_tpl.js",
+ "src/js/hwpx_sample_tpls.js",
  "src/js/hwpx_tpl_engine.js",
  "src/js/export_docs.js",
  "src/js/views_part1.js",

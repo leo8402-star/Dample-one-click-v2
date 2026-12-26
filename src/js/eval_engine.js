@@ -653,3 +653,128 @@ function buildRoomMatrix(roomId,sem){
  });
  return grid;
 }
+
+/* ---------- 6단계: 교육과정 내용에 어울리게 진도·안전(51)·범교과 지능 재분배 ---------- */
+function redistributeCurriculumByContent(cls){
+ cls=cls||curClass();
+ const gStr=String(cls.grade);
+ const gd=S.grades[gStr];
+ if(!gd)return {progressCount:0,safetyCount:0,topicCount:0};
+
+ // 1. 1·2학기 진도표를 실제 2022 개정 교과서 단원·차시 DB와 연간시수에 맞게 재분배
+ [1,2].forEach(sem=>{
+  const cs=curClassSem(cls,sem);
+  const ann=getAnnualData(cls,sem);
+  // 실제 연간시간표 시수(또는 계획 시수)에 맞춰 교과별 시수 재정비
+  const virtualSubjs=gd.subjects.map(s=>{
+   const actualCnt=ann.counts[s.name]||0;
+   const planned=sem===1?(+s.plan1||0):(+s.plan2||0);
+   const cnt=actualCnt>0?actualCnt:planned;
+   return {...s,plan1:sem===1?cnt:s.plan1,plan2:sem===2?cnt:s.plan2};
+  });
+  cs.progress=generateProgressForSem(virtualSubjs,sem,gStr,false);
+  // 기존 태그 초기화 후 내용 적합도 기반으로 재분배
+  cs.progress.forEach(p=>{p.safetyId="";p.safetySub="";p.tags=[];});
+ });
+
+ const p1=(curClassSem(cls,1).progress||[]).filter(p=>!p.excess);
+ const p2=(curClassSem(cls,2).progress||[]).filter(p=>!p.excess);
+
+ // 교과별 안전 7대 영역 적합도 가중치
+ const SAF_SUBJ_WEIGHT={
+  life:["체육","즐거운 생활","실과","창체","과학","슬기로운 생활"],
+  traffic:["사회","슬기로운 생활","체육","창체","국어","바른 생활"],
+  violence:["도덕","바른 생활","국어","사회","창체"],
+  drug:["실과","도덕","과학","학교자율시간","창체","국어"],
+  disaster:["과학","사회","슬기로운 생활","창체","체육"],
+  job:["과학","실과","미술","창체","슬기로운 생활"],
+  firstaid:["체육","창체","과학","즐거운 생활","실과"]
+ };
+
+ const scoreFor=(p,kwStr,prefSubjs)=>{
+  const txt=`${p.subject} ${p.unit||""} ${p.title||""}`;
+  const kws=String(kwStr||"").split(/[,/\s]+/).map(x=>x.trim()).filter(x=>x.length>=2);
+  let sc=0;
+  kws.forEach(k=>{if(txt.includes(k))sc+=12;});
+  const sIdx=(prefSubjs||[]).indexOf(p.subject);
+  if(sIdx>=0)sc+=Math.max(2,10-sIdx*2);
+  // 이미 태그가 적은 차시 우대 (특정 차시에 몰림 방지)
+  sc-=((p.tags||[]).length*2+(p.safetyId?5:0));
+  return sc;
+ };
+
+ // 2. 안전교육 7대 표준안(51차시) 1·2학기 균등 분산 + 내용 적합도 최우선 배정
+ let safetyAssigned=0;
+ SAFETY_7_DOMAINS.forEach(dom=>{
+  const target=(gd.safety&&gd.safety.targets&&gd.safety.targets[dom.id]!=null)?+gd.safety.targets[dom.id]:dom.req;
+  const need1=Math.max(dom.minSem,Math.ceil(target/2));
+  const need2=Math.max(dom.minSem,target-need1);
+  const prefs=SAF_SUBJ_WEIGHT[dom.id]||[];
+
+  [[p1,need1],[p2,need2]].forEach(([pool,need])=>{
+   const cands=pool.filter(p=>!p.safetyId).map(p=>({p,sc:scoreFor(p,dom.kw,prefs)}))
+    .sort((a,b)=>b.sc-a.sc||a.p.seq-b.p.seq);
+   // 단원/교과 고르게 분산 선택
+   const picked=[];
+   const usedSubj={};
+   for(const c of cands){
+    if(picked.length>=need)break;
+    const uCnt=usedSubj[c.p.subject]||0;
+    if(c.sc<8&&uCnt>=2&&cands.length>need*2)continue;
+    picked.push(c.p);
+    usedSubj[c.p.subject]=uCnt+1;
+   }
+   for(const c of cands){
+    if(picked.length>=need)break;
+    if(!picked.includes(c.p))picked.push(c.p);
+   }
+   picked.forEach((p,idx)=>{
+    p.safetyId=dom.id;
+    p.safetySub=dom.subcats[idx%dom.subcats.length];
+    safetyAssigned++;
+   });
+  });
+ });
+
+ // 3. 범교과 15종도 교과·단원·학습내용 적합도 최우선 + 1·2학기 분산 재분배
+ const TOPIC_SUBJ_WEIGHT={
+  "안전·건강교육":["체육","창체","과학","슬기로운 생활","즐거운 생활"],
+  "인성교육":["도덕","바른 생활","국어","창체","음악"],
+  "진로교육":["창체","사회","실과","슬기로운 생활","국어"],
+  "민주시민교육":["사회","도덕","바른 생활","창체","국어"],
+  "인권교육":["도덕","사회","국어","바른 생활","창체"],
+  "다문화교육":["사회","도덕","음악","미술","영어","즐거운 생활"],
+  "통일교육":["사회","도덕","바른 생활","음악","국어"],
+  "독도교육":["사회","국어","미술","바른 생활","창체"],
+  "경제·금융교육":["수학","사회","실과","창체"],
+  "환경·지속가능발전교육":["과학","사회","미술","슬기로운 생활","학교자율시간"],
+  "학교폭력예방교육":["도덕","바른 생활","창체","체육","국어"],
+  "양성평등·성교육":["도덕","실과","창체","바른 생활","사회"],
+  "생명존중·자살예방교육":["도덕","바른 생활","국어","창체","미술"],
+  "아동학대·가정폭력예방":["도덕","바른 생활","창체","사회"],
+  "디지털역량·SW·AI윤리":["실과","학교자율시간","국어","도덕","창체"]
+ };
+ let topicAssigned=0;
+ (gd.topics||[]).forEach(t=>{
+  const req=+t.req||0;
+  if(req<=0)return;
+  const need1=Math.ceil(req/2), need2=req-need1;
+  const prefs=TOPIC_SUBJ_WEIGHT[t.name]||[];
+  [[p1,need1],[p2,need2]].forEach(([pool,need])=>{
+   if(need<=0)return;
+   const cands=pool.filter(p=>!(p.tags||[]).includes(t.name))
+    .map(p=>({p,sc:scoreFor(p,t.kw,prefs)}))
+    .sort((a,b)=>b.sc-a.sc||a.p.seq-b.p.seq);
+   cands.slice(0,need).forEach(c=>{
+    if(!Array.isArray(c.p.tags))c.p.tags=[];
+    c.p.tags.push(t.name);
+    topicAssigned++;
+   });
+  });
+ });
+
+ // 동학년 다른 반도 진도표 구조 통일이 필요할 수 있으므로 현재 학급에 저장 후 캐시 무효화
+ S.sample=false;invalidateCache();save();
+ return {progressCount:p1.length+p2.length,safetyCount:safetyAssigned,topicCount:topicAssigned};
+}
+

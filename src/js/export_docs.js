@@ -1,24 +1,24 @@
 /* ---------- 19종 교육과정 문서 생성기 (HWPX · XLSX · PDF 통합 · 각종 진도표 완비) ---------- */
 const DOC_CATALOG=[
- {id:"eval",label:"전교 교육과정 편성·시수·오류점검 총괄표 (1~6학년)",landscape:false,group:"학교 전체"},
- {id:"curriculum",label:"학년 교육과정 편성·운영 계획 (Ⅰ~Ⅴ장 전체)",landscape:false,group:"학년 교육과정"},
- {id:"assessment",label:"학기별 교과학습 평가계획서 (학교알리미 공시 표준)",landscape:false,group:"학년 교육과정"},
- {id:"plan",label:"학년·학년군 시수 편성표 (자율화 증감율)",landscape:false,group:"편성·학사"},
- {id:"events",label:"연간 학사일정 및 단축·연장수업표",landscape:false,group:"편성·학사"},
- {id:"classes",label:"학년·전교 학급별 기초시간표",landscape:false,group:"시간표·전담"},
- {id:"teachers",label:"전교 전담교사별 시간표 및 시수 집계",landscape:false,group:"시간표·전담"},
- {id:"rooms",label:"특별실별 사용 시간표",landscape:false,group:"시간표·전담"},
- {id:"annual",label:"연간시간표 및 연간시수 통계표 (1·2학기)",landscape:false,group:"시간표·전담"},
- {id:"weekly",label:"주간학습안내 (선택 주)",landscape:false,group:"시간표·전담"},
- {id:"progress_annual_grid",label:"교육과정 연간지도 계획 진도표 (3과목 묶음 주차별 · 1·2학기)",landscape:false,group:"각종 진도표"},
- {id:"progress",label:"교과·창체 전 과목 차시별 상세 진도표 (출판사·날짜·태그)",landscape:false,group:"각종 진도표"},
- {id:"progress_unit",label:"교과별 단원·차시 요약 진도표 (1·2학기 한눈에 보기)",landscape:false,group:"각종 진도표"},
- {id:"progress_subject",label:"교과별 단독 진도표 (선택 과목 · 출판사·수업일·단원)",landscape:false,group:"각종 진도표"},
- {id:"progress_creative",label:"창의적 체험활동 학기별 차시 진도표 (1·2학기)",landscape:false,group:"각종 진도표"},
- {id:"creative",label:"창의적 체험활동(3영역) 연간 운영계획",landscape:false,group:"창체·안전·범교과"},
- {id:"safety",label:"학교안전교육 7대 표준안(51차시) 계획",landscape:false,group:"창체·안전·범교과"},
- {id:"topics",label:"범교과 학습주제·의무교육 지도계획",landscape:false,group:"창체·안전·범교과"},
- {id:"projects",label:"교육과정 재구성·프로젝트 학습 계획",landscape:false,group:"진도·프로젝트"}
+ {id:"eval",label:"전교 교육과정 편성·시수·오류점검 총괄표 (1~6학년)",landscape:false,group:"학교 전체",semSplit:false},
+ {id:"curriculum",label:"학년 교육과정 편성·운영 계획 (Ⅰ~Ⅴ장 전체)",landscape:false,group:"학년 교육과정",semSplit:false,tpl:"경운초 원본양식"},
+ {id:"assessment",label:"교과학습 과정중심 평가계획서 (샘플 양식 · 학교알리미 표준)",landscape:false,group:"학년 교육과정",semSplit:true,tpl:"평가계획표 원본양식"},
+ {id:"plan",label:"학년·학년군 시수 편성표 (자율화 증감율)",landscape:false,group:"편성·학사",semSplit:false},
+ {id:"events",label:"연간 학사일정 및 단축·연장수업표",landscape:false,group:"편성·학사",semSplit:false},
+ {id:"classes",label:"학년·전교 학급별 기초시간표",landscape:false,group:"시간표·전담",semSplit:true},
+ {id:"teachers",label:"전교 전담교사별 시간표 및 시수 집계",landscape:false,group:"시간표·전담",semSplit:true},
+ {id:"rooms",label:"특별실별 사용 시간표",landscape:false,group:"시간표·전담",semSplit:true},
+ {id:"annual",label:"연간시간표 및 연간시수 통계표",landscape:false,group:"시간표·전담",semSplit:true},
+ {id:"weekly",label:"주간학습안내 (선택 주)",landscape:false,group:"시간표·전담",semSplit:false},
+ {id:"progress_annual_grid",label:"교육과정 연간지도 계획 진도표 (3과목 묶음 주차별 · 1·2학기)",landscape:false,group:"각종 진도표",semSplit:false},
+ {id:"progress",label:"교과·창체 전 과목 차시별 상세 진도표 (진도표 샘플 양식)",landscape:false,group:"각종 진도표",semSplit:true,tpl:"진도표 원본양식"},
+ {id:"progress_unit",label:"교과별 단원·차시 요약 진도표 (1·2학기 한눈에 보기)",landscape:false,group:"각종 진도표",semSplit:false},
+ {id:"progress_subject",label:"교과별 단독 진도표 (선택 과목 · 진도표 샘플 양식)",landscape:false,group:"각종 진도표",semSplit:true,tpl:"진도표 원본양식"},
+ {id:"progress_creative",label:"창의적 체험활동 학기별 차시 진도표 (진도표 샘플 양식)",landscape:false,group:"각종 진도표",semSplit:true,tpl:"진도표 원본양식"},
+ {id:"creative",label:"창의적 체험활동(3영역) 운영계획",landscape:false,group:"창체·안전·범교과",semSplit:true},
+ {id:"safety",label:"학교안전교육 7대 표준안(51차시) 계획",landscape:false,group:"창체·안전·범교과",semSplit:false},
+ {id:"topics",label:"범교과 학습주제·의무교육 지도계획",landscape:false,group:"창체·안전·범교과",semSplit:false},
+ {id:"projects",label:"교육과정 재구성·프로젝트 학습 계획",landscape:false,group:"진도·프로젝트",semSplit:false}
 ];
 
 function todayCompact(){
@@ -111,9 +111,9 @@ function docEventsHtml(){
   }).join("")}</tbody></table>`;
 }
 
-function docClassesHtml(onlyGrade){
+function docClassesHtml(onlyGrade,semOverride){
  const list=onlyGrade?classesOfGrade(onlyGrade):S.classes;
- const sem=curSem();
+ const sem=semOverride||curSem();
  return `<h2>${onlyGrade?onlyGrade+"학년 ":"전교 "}학급별 기초시간표 (${sem}학기)</h2>`+list.map(c=>{
   const gd=S.grades[String(c.grade)], cs=curClassSem(c,sem);
   const maxP=Math.max(...gd.periods,5);
@@ -128,8 +128,8 @@ function docClassesHtml(onlyGrade){
  }).join("");
 }
 
-function docTeachersHtml(){
- const sem=curSem();
+function docTeachersHtml(semOverride){
+ const sem=semOverride||curSem();
  if(!S.teachers.length)return "<h2>전담교사별 시간표</h2><p>등록된 전담교사가 없습니다.</p>";
  const summary=`<table><thead><tr><th>전담교사</th><th>담당교과</th><th>배정 시수</th><th>주당 최대</th><th>상태</th></tr></thead><tbody>
   ${S.teachers.map(t=>{const cnt=teacherWeeklyCount(t.id,sem);
@@ -145,8 +145,8 @@ function docTeachersHtml(){
  return `<h2>전교 전담교사별 시간표 (${sem}학기)</h2>${summary}${grids}`;
 }
 
-function docRoomsHtml(){
- const sem=curSem();
+function docRoomsHtml(semOverride){
+ const sem=semOverride||curSem();
  if(!S.rooms.length)return "<h2>특별실별 시간표</h2><p>등록된 특별실이 없습니다.</p>";
  return `<h2>전교 특별실별 사용 시간표 (${sem}학기)</h2>`+S.rooms.map(r=>{
   const mat=buildRoomMatrix(r.id,sem);
@@ -157,17 +157,24 @@ function docRoomsHtml(){
  }).join("");
 }
 
-function docAnnualHtml(cls,sem){
+function docAnnualHtml(cls,sem,semScope){
  cls=cls||curClass();sem=sem||curSem();
  const gd=S.grades[String(cls.grade)];
  const d1=getAnnualData(cls,1), d2=getAnnualData(cls,2);
- const data=sem===2?d2:d1;
+ const sems=semScope==="1"?[1]:semScope==="2"?[2]:semScope==="both"?[1,2]:[sem];
  const statCols=gd.subjects.map(s=>{
   const a1=d1.counts[s.name]||0, p1=+s.plan1||0, a2=d2.counts[s.name]||0, p2=+s.plan2||0;
   return {name:s.name,a1,p1,df1:a1-p1,a2,p2,df2:a2-p2,aT:a1+a2,pT:p1+p2,dfT:(a1+a2)-(p1+p2)};
  });
  const sumA1=statCols.reduce((a,c)=>a+c.a1,0), sumP1=statCols.reduce((a,c)=>a+c.p1,0);
  const sumA2=statCols.reduce((a,c)=>a+c.a2,0), sumP2=statCols.reduce((a,c)=>a+c.p2,0);
+ const dailyTbl=sm=>{
+  const data=sm===2?d2:d1;
+  return `<h2 class="page-break">${classLabel(cls)} ${sm}학기 일별 연간시간표 (수업일 ${data.lessons.length}일 · 확보 ${data.cap}시간)</h2>
+   <table><thead><tr><th>날짜</th><th>요일</th>${Array.from({length:data.maxP},(_,p)=>`<th>${p+1}교시</th>`).join("")}<th>행사·단축/연장</th></tr></thead><tbody>
+   ${data.lessons.map(l=>`<tr><td>${l.date}</td><td>${DAYS[l.day]}</td>${Array.from({length:data.maxP},(_,p)=>`<td>${esc(l.cells[p]||"")}</td>`).join("")}<td class="left">${esc(l.event)}${l.adjustment?" / "+esc(l.adjustment):""}</td></tr>`).join("")}
+   </tbody></table>`;
+ };
  return `<h2>${classLabel(cls)} ${S.school.year}학년도 연간시수 통계표</h2>
   <table><thead><tr><th>구분</th>${statCols.map(c=>`<th>${esc(c.name)}</th>`).join("")}<th>합계</th></tr></thead><tbody>
    <tr><td><b>1학기 실제</b></td>${statCols.map(c=>`<td>${c.a1}</td>`).join("")}<td><b>${sumA1}</b></td></tr>
@@ -177,11 +184,8 @@ function docAnnualHtml(cls,sem){
    <tr><td>2학기 기준</td>${statCols.map(c=>`<td>${c.p2}</td>`).join("")}<td>${sumP2}</td></tr>
    <tr class="sum-row"><td>2학기 증감</td>${statCols.map(c=>`<td>${c.df2>0?"+":""}${c.df2}</td>`).join("")}<td>${sumA2-sumP2>0?"+":""}${sumA2-sumP2}</td></tr>
    <tr class="sum-row"><td>연간 증감(실제/기준)</td>${statCols.map(c=>`<td>${c.aT}/${c.pT} (${c.dfT>0?"+":""}${c.dfT})</td>`).join("")}<td>${sumA1+sumA2}/${sumP1+sumP2}</td></tr>
-  </tbody></table>
-  <h2 class="page-break">${classLabel(cls)} ${sem}학기 일별 연간시간표 (수업일 ${data.lessons.length}일 · 확보 ${data.cap}시간)</h2>
-  <table><thead><tr><th>날짜</th><th>요일</th>${Array.from({length:data.maxP},(_,p)=>`<th>${p+1}교시</th>`).join("")}<th>행사·단축/연장</th></tr></thead><tbody>
-  ${data.lessons.map(l=>`<tr><td>${l.date}</td><td>${DAYS[l.day]}</td>${Array.from({length:data.maxP},(_,p)=>`<td>${esc(l.cells[p]||"")}</td>`).join("")}<td class="left">${esc(l.event)}${l.adjustment?" / "+esc(l.adjustment):""}</td></tr>`).join("")}
-  </tbody></table>`;
+  </tbody></table>`
+  +sems.map(dailyTbl).join("");
 }
 
 /* ---------- 주간학습안내 공용 데이터 빌더 (5단계 주 클릭 편집 모달 · HWPX · 인쇄 100% 공용) ---------- */
@@ -342,23 +346,25 @@ function docWeeklyHtml(cls,sem,weekStart,opts={}){
   <div class="feature-box">${esc(wg.notice||"")}</div></div>`;
 }
 
-function docCreativeHtml(grade){
+function docCreativeHtml(grade,semScope="both"){
  grade=String(grade||curGradeStr());
  const gd=S.grades[grade], cr=gd.creative;
+ const sems=semScope==="1"?[1]:semScope==="2"?[2]:[1,2];
+ const semLbl=semScope==="1"?"1학기":semScope==="2"?"2학기":"1·2학기";
  let s1=0,s2=0;
  const domRows=(cr.domains||[]).map(d=>{
   const tot=(+d.sem1||0)+(+d.sem2||0);s1+=+d.sem1||0;s2+=+d.sem2||0;
   return `<tr><td><b>${esc(d.name)}</b></td><td>${d.sem1}</td><td>${d.sem2}</td><td><b>${tot}</b></td><td class="left">${esc(d.detail||"")}</td></tr>`;
  }).join("");
- const actRows=(cr.activities||[]).map(a=>{
+ const actRows=(cr.activities||[]).filter(a=>sems.includes(+a.sem)).map(a=>{
   const dObj=CREATIVE_DOMAINS.find(x=>x.id===a.domain);
   return `<tr><td>${a.sem}학기</td><td>${esc(a.month)}</td><td>${esc(dObj?dObj.name:a.domain)}</td><td>${esc(a.subarea||"")}</td><td class="left">${esc(a.title)}</td><td>${a.hours}</td><td>${esc(a.note||"")}</td></tr>`;
  }).join("");
- return `<h2>${grade}학년 창의적 체험활동 운영 계획 (2022 개정 3영역)</h2>
+ return `<h2>${grade}학년 창의적 체험활동 운영 계획 (${semLbl} · 2022 개정 3영역)</h2>
   <h3>1. 영역별 편제와 시간 배당</h3>
   <table><thead><tr><th>영역</th><th>1학기</th><th>2학기</th><th>총계</th><th>주요 활동 내용</th></tr></thead>
   <tbody>${domRows}<tr class="sum-row"><td>합계</td><td>${s1}</td><td>${s2}</td><td>${s1+s2}</td><td>-</td></tr></tbody></table>
-  <h3>2. 창의적 체험활동 연간 운영 계획</h3>
+  <h3>2. 창의적 체험활동 운영 계획 (${semLbl})</h3>
   <table><thead><tr><th>학기</th><th>월</th><th>영역</th><th>세부영역</th><th>활동 내용</th><th>시수</th><th>비고</th></tr></thead>
   <tbody>${actRows||'<tr><td colspan="7">등록된 활동이 없습니다.</td></tr>'}</tbody></table>`;
 }
@@ -461,30 +467,35 @@ function docProgressUnitSummaryHtml(cls){
   }).join("");
 }
 
-function docProgressSubjectHtml(cls,sem,subjName){
+function docProgressSubjectHtml(cls,sem,subjName,semScope="both"){
  cls=cls||curClass();sem=sem||curSem();
  const gd=S.grades[String(cls.grade)];
  const targetSubj=subjName||exportProgressSubject||progSubject||(gd.subjects[0]&&gd.subjects[0].name)||"국어";
  const sObj=gd.subjects.find(s=>s.name===targetSubj)||{name:targetSubj,publisher:""};
- const rows1=(curClassSem(cls,1).progress||[]).filter(p=>!p.excess&&p.subject===targetSubj);
- const rows2=(curClassSem(cls,2).progress||[]).filter(p=>!p.excess&&p.subject===targetSubj);
- const tblFor=(sm,list)=>`<h3>${sm}학기 (${list.length}차시)</h3>
-  <table><thead><tr><th>차시</th><th>수업일</th><th>단원</th><th>학습 내용</th><th>안전·범교과 태그</th></tr></thead><tbody>
-  ${list.map(p=>{
-   const sDom=SAFETY_7_DOMAINS.find(d=>d.id===p.safetyId);
-   const badges=[sDom?`[안전:${sDom.name}]`:"",...(p.tags||[])].filter(Boolean).join(", ");
-   return `<tr><td>${p.seq}</td><td>${lessonDateStr(cls,sm,p.subject,p.seq)}</td><td>${esc(p.unit||"")}</td><td class="left">${esc(p.title)}</td><td class="left">${esc(badges)}</td></tr>`;
-  }).join("")||'<tr><td colspan="5">배정된 차시가 없습니다.</td></tr>'}
-  </tbody></table>`;
- return `<h2>${classLabel(cls)} ${S.school.year}학년도 [${esc(targetSubj)}] 연간 상세 진도표</h2>
-  <p>출판사: <b>${esc(sObj.publisher||"미선택")}</b> · 연간 총 <b>${rows1.length+rows2.length}차시</b> (1학기 ${rows1.length} / 2학기 ${rows2.length})</p>`
-  +tblFor(1,rows1)+tblFor(2,rows2);
+ const sems=semScope==="1"?[1]:semScope==="2"?[2]:[1,2];
+ const semLbl=semScope==="1"?"1학기":semScope==="2"?"2학기":"1·2학기";
+ const tblFor=sm=>{
+  const list=(curClassSem(cls,sm).progress||[]).filter(p=>!p.excess&&p.subject===targetSubj);
+  return `<h3>${sm}학기 (${list.length}차시)</h3>
+   <table><thead><tr><th>차시</th><th>수업일</th><th>단원</th><th>학습 내용</th><th>안전·범교과 태그</th></tr></thead><tbody>
+   ${list.map(p=>{
+    const sDom=SAFETY_7_DOMAINS.find(d=>d.id===p.safetyId);
+    const badges=[sDom?`[안전:${sDom.name}]`:"",...(p.tags||[])].filter(Boolean).join(", ");
+    return `<tr><td>${p.seq}</td><td>${lessonDateStr(cls,sm,p.subject,p.seq)}</td><td>${esc(p.unit||"")}</td><td class="left">${esc(p.title)}</td><td class="left">${esc(badges)}</td></tr>`;
+   }).join("")||'<tr><td colspan="5">배정된 차시가 없습니다.</td></tr>'}
+   </tbody></table>`;
+ };
+ return `<h2>${classLabel(cls)} ${S.school.year}학년도 [${esc(targetSubj)}] ${semLbl} 상세 진도표</h2>
+  <p>출판사: <b>${esc(sObj.publisher||"미선택")}</b> · 출력 범위: <b>${semLbl}</b></p>`
+  +sems.map((sm,i)=>(i?'<div class="page-break"></div>':"")+tblFor(sm)).join("");
 }
 
-function docProgressCreativeHtml(cls){
+function docProgressCreativeHtml(cls,semScope="both"){
  cls=cls||curClass();
  const gd=S.grades[String(cls.grade)];
  const cr=gd.creative||{domains:[],activities:[]};
+ const sems=semScope==="1"?[1]:semScope==="2"?[2]:[1,2];
+ const semLbl=semScope==="1"?"1학기":semScope==="2"?"2학기":"1·2학기";
  const tblSem=sm=>{
   const acts=(cr.activities||[]).filter(a=>+a.sem===sm);
   let cum=0;
@@ -498,7 +509,7 @@ function docProgressCreativeHtml(cls){
    <tr class="sum-row"><td colspan="5">${sm}학기 합계</td><td colspan="3">${cum}시간</td></tr>
    </tbody></table>`;
  };
- return `<h2>${cls.grade}학년 ${S.school.year}학년도 창의적 체험활동 학기별 차시 진도표</h2>`+tblSem(1)+tblSem(2);
+ return `<h2>${cls.grade}학년 ${S.school.year}학년도 창의적 체험활동 ${semLbl} 차시 진도표</h2>`+sems.map((sm,i)=>(i?'<div class="page-break"></div>':"")+tblSem(sm)).join("");
 }
 
 function docProjectsHtml(grade){
@@ -1188,57 +1199,67 @@ function docCurriculum5ChHtml(grade){
   <p>2) 평가 장면에 따라 행동 특성을 관찰하여 평가를 실시한다.</p>`;
 }
 
-function docAssessmentPlanHtml(grade){
+function docAssessmentPlanHtml(grade,semScope="both"){
  grade=String(grade||curGradeStr());
  const gd=S.grades[grade], doc=gd.curriculumDoc;
- const evals=doc.evaluations||[];
+ const allEvals=doc.evaluations||[];
+ const evals=semScope==="1"?allEvals.filter(e=>String(e.sem||"1학기").includes("1"))
+  :semScope==="2"?allEvals.filter(e=>String(e.sem||"1학기").includes("2")):allEvals;
+ const semLbl=semScope==="1"?"1학기":semScope==="2"?"2학기":"1·2학기";
  const scaleDesc="상 / 중 / 하 (3단계)";
- return `<h1>${esc(S.school.name||"초등학교")} ${S.school.year}학년도 ${grade}학년 교과학습 평가계획서</h1>
-  <p style="text-align:center">적용 교육과정: 2022 개정 교육과정 · 성취수준 체계: ${scaleDesc} · 학교알리미 공시 표준 양식</p>
-  <h2>1. ${grade}학년 교과학습 평가 기본 방침</h2>
-  <table><thead><tr><th>영역</th><th>운영 지침 (초등 과정중심평가 · 훈령 제555호 기준)</th></tr></thead><tbody>
-   <tr><td><b>정규 수업 내 수행평가</b></td><td class="left">일제식 지필평가를 지양하고 정규 수업 시간 중 학생의 학습 과정과 성장을 관찰·평가한다. 가정에서 수행하는 <b>과제형(숙제형) 수행평가는 금지</b>한다.</td></tr>
-   <tr><td><b>점수·석차 미산출</b></td><td class="left">교과별 점수·등급·석차를 산출하지 않으며, 성취기준 도달 정도(${scaleDesc})와 구체적 성장 피드백을 문장 서술형으로 기록한다.</td></tr>
-   <tr><td><b>학년군 특이사항</b></td><td class="left">${+grade<=2?"1~2학년 바른 생활·슬기로운 생활·즐거운 생활은 교과 특성을 살려 통합적으로 평가·기록한다.":"3~6학년 학교자율시간 운영 과목·활동도 평가계획에 포함하여 학생의 참여와 성장을 문장으로 기록한다."}</td></tr>
-   <tr><td><b>생성형 AI 활용 가이드라인</b></td><td class="left">수업·평가에서 생성형 AI를 활용하는 경우 허용 범위와 출처 표기 규칙을 사전 안내하며, 학생 개인정보를 입력하지 않고 AI 탐지기 결과만으로 부정행위를 단정하지 않는다.</td></tr>
+ return `<h1>${esc(S.school.name||"초등학교")} ${S.school.year}학년도 ${grade}학년 ${semLbl} 교과학습 평가계획서</h1>
+  <p style="text-align:center">적용 교육과정: 2022 개정 교육과정 · 성취수준 체계: ${scaleDesc} · 교육부훈령 제555호 · 학교알리미 공시 표준 양식</p>
+  <h2>1. ${grade}학년 교과학습 평가 기본 방침 (초등 과정중심평가 필수반영사항)</h2>
+  <table><thead><tr><th style="width:18%">구분</th><th>운영 지침 (초등 과정중심평가 · 훈령 제555호 기준)</th></tr></thead><tbody>
+   <tr><td><b>수립·심의·공개</b></td><td class="left">학년(군)협의회에서 수립 → <b>학업성적관리위원회 심의</b> → 학교장 최종 결정 후 <b>학기 초 학생·학부모에게 공개</b>한다. 계획 변경 시 반드시 학업성적관리위원회 <b>재심의</b>를 거쳐 평가 실시 전에 재공지한다.</td></tr>
+   <tr><td><b>선행·과제형 금지</b></td><td class="left">배울 기회를 주지 않은 내용·교육과정 범위 밖 출제(선행평가)를 금지하며, 수행평가는 <b>정규 교과 수업시간 중</b>에 실시한다. 가정에서 제작해 오는 <b>과제형(숙제형) 수행평가는 금지</b>한다.</td></tr>
+   <tr><td><b>과정·피드백·자기평가</b></td><td class="left">결과뿐 아니라 학습·사고·문제해결 과정을 관찰·기록하며, <b>수행 도중 피드백 및 수정·개선 기회</b>와 <b>학생 자기평가</b> 성찰 기회를 제공한다. 동료평가 반영 시 사전 공지와 교사의 최종 검토를 거친다.</td></tr>
+   <tr><td><b>점수·석차 미산출</b></td><td class="left">교과별 점수·등급·석차를 산출하지 않으며, 성취기준 도달 정도(${scaleDesc} 척도별 수행 특성)와 성장 피드백을 문장 서술형으로 학교생활기록부에 종합 기록한다.</td></tr>
+   <tr><td><b>학년군 특이사항</b></td><td class="left">${+grade<=2?"1~2학년 바른 생활·슬기로운 생활·즐거운 생활은 특정 교과가 누락되지 않도록 통합적으로 평가·기록한다.":"3~6학년 학교자율시간 과목(활동)도 성취기준 기반 평가계획에 포함하여 학생의 개별적 특성과 성장을 문장으로 기록한다."}</td></tr>
+   <tr><td><b>AI 활용 공정성</b></td><td class="left">수업·평가에서 생성형 AI를 활용하는 경우 허용 범위·출처 표기·유의 사항을 사전 안내하며, 학생 개인정보를 입력하지 않고 AI 탐지기 결과만으로 부정행위를 단정하지 않는다.</td></tr>
   </tbody></table>
-  <h2>2. 교과 영역별 과정중심 수행평가 세부 계획 (${evals.length}건)</h2>
-  <table><thead><tr><th>교과</th><th>학기</th><th>영역</th><th>단원(주제)</th><th>성취기준 (2022 개정 원문)</th><th>평가요소</th><th>평가방법</th><th>시기</th><th>평가기준 (상·중·하)</th></tr></thead><tbody>
+  <h2>2. 교과 영역별 과정중심 수행평가 세부 계획 (${semLbl} · ${evals.length}건)</h2>
+  <table class="compact"><thead><tr><th>교과</th><th>학기·시기</th><th>영역·단원</th><th>성취기준 (2022 원문) · 평가요소</th><th>수업·평가 방법, 연계의 주안점</th><th>평가기준 (상·중·하)</th></tr></thead><tbody>
   ${evals.map(e=>{
    const lv=e.levels||{};
-   const lvTxt=[lv.very?`[상] ${esc(lv.very)}`:"",lv.good?`[중] ${esc(lv.good)}`:"",lv.effort?`[하] ${esc(lv.effort)}`:""].filter(Boolean).join("<br>");
-   return `<tr><td><b>${esc(e.subject)}</b></td><td>${esc(e.sem)}</td><td>${esc(e.domain||"")}</td><td class="left">${esc(e.unit||"-")}</td><td class="left">${esc(e.standard)}</td><td class="left">${esc(e.element||"-")}</td><td>${esc(e.method)}</td><td>${esc(e.timing||"수시")}</td><td class="left">${lvTxt||"-"}</td></tr>`;
-  }).join("")||'<tr><td colspan="9">등록된 평가계획이 없습니다. 6단계 수행평가 빌더에서 영역별 평가를 추가해 주세요.</td></tr>'}
+   const linkTxt=(e.lessonLink&&e.lessonLink.trim())?e.lessonLink.trim():(typeof buildRuleLessonLink==="function"?buildRuleLessonLink(e.subject,e.domain,e.unit,e.method,e.standard):e.method||"");
+   const lvTxt=[lv.very?`<b>[상]</b> ${esc(lv.very)}`:"",lv.good?`<b>[중]</b> ${esc(lv.good)}`:"",lv.effort?`<b>[하]</b> ${esc(lv.effort)}`:""].filter(Boolean).join("<br>");
+   return `<tr><td><b>${esc(e.subject)}</b></td><td>${esc(e.sem)}<br>${esc(e.timing||"수시")}</td><td class="left"><b>${esc(e.domain||"")}</b><br>${esc(e.unit||"-")}</td><td class="left">${esc(e.standard)}${e.element?`<br>▶ <b>평가요소:</b> ${esc(e.element)}`:""}</td><td class="left">${esc(linkTxt).replace(/\n/g,"<br>")}</td><td class="left">${lvTxt||"-"}</td></tr>`;
+  }).join("")||'<tr><td colspan="6">등록된 평가계획이 없습니다. 7단계 수행평가 빌더에서 영역별 평가를 추가해 주세요.</td></tr>'}
   </tbody></table>
-  <h2>3. 결시자(미응시자) · 전입생 · 이의신청 처리 기준</h2>
-  <table><thead><tr><th>구분</th><th>처리 기준 (학교 학업성적관리규정 준용)</th></tr></thead><tbody>
-   <tr><td><b>결시자(미응시자)</b></td><td class="left">질병·출석인정 결석 등으로 평가에 참여하지 못한 학생에게는 가급적 동일 학기 내 별도 일시를 정하여 보충 평가 기회를 부여한다. 장기 결석 등으로 평가가 어려운 경우 학업성적관리규정에 따라 처리한다.</td></tr>
-   <tr><td><b>전입생</b></td><td class="left">전입 전 학교에서 이미 평가를 실시한 영역은 본교 성취수준 기준에 준하여 인정하고, 미실시 영역은 별도 평가 기회를 부여한다.</td></tr>
-   <tr><td><b>이의신청 및 확인</b></td><td class="left">평가 결과 통지일로부터 5일(공휴일 제외) 이내에 학생·학부모가 담임교사 또는 전담교사에게 이의신청할 수 있으며, 학업성적관리위원회 심의를 거쳐 결과를 회신한다.</td></tr>
+  <h2>3. 학생 맞춤형 조정 · 예외 처리 · 사후 관리 기준</h2>
+  <table><thead><tr><th style="width:18%">구분</th><th>처리 기준 (시·도 학업성적관리 시행지침 및 학교 규정 준용)</th></tr></thead><tbody>
+   <tr><td><b>특수·개별 맞춤 조정</b></td><td class="left">특수교육대상학생(개별화교육계획 IEP 연계), 다문화 학생 등 개별 학생의 발달 수준과 특성에 따라 성취기준 도달을 공정하게 확인할 수 있도록 평가 방법을 조정한다(임의 면제 금지).</td></tr>
+   <tr><td><b>결시자·미응시자</b></td><td class="left">질병·출석인정 결석 등으로 평가에 참여하지 못한 학생에게는 동일 학기 내 별도 일시를 정하여 보충 평가 기회를 부여한다. 장기 결석 등은 학교 학업성적관리규정에 따라 처리한다.</td></tr>
+   <tr><td><b>전입·전출 학적변동</b></td><td class="left">전입 전 학교에서 이미 평가를 실시한 영역은 본교 기준에 준하여 인정하고, 미실시 영역은 별도 평가 기회를 부여한다.</td></tr>
+   <tr><td><b>결과 확인·이의신청·보관</b></td><td class="left">학생 본인이 결과를 확인하되 타인에게 성적 정보가 노출되지 않도록 보호한다. 평가 결과 통지일로부터 학교 규정 기한 내 이의신청 시 학업성적관리위원회 심의를 거쳐 처리하며, 수행평가 결과물은 확인 완료 후 심의된 보관 기간 동안 보관한다.</td></tr>
   </tbody></table>`;
 }
 
 function buildDocHtml(kind,opts={}){
  const g=opts.grade||curGradeStr(), cls=opts.cls||curClass(), sem=opts.sem||curSem();
+ const semScope=opts.semScope||(typeof exportSemScope!=="undefined"?exportSemScope:"both");
+ const sems=semScope==="1"?[1]:semScope==="2"?[2]:[1,2];
+ const semLbl=semScope==="1"?"1학기":semScope==="2"?"2학기":"1·2학기";
  switch(kind){
   case "eval":return docEvalHtml();
   case "curriculum":return docCurriculum5ChHtml(g);
-  case "assessment":return docAssessmentPlanHtml(g);
+  case "assessment":return docAssessmentPlanHtml(g,semScope);
   case "plan":return `<h1>${esc(S.school.name)} ${g}학년 시수 편성표</h1>`+docPlanHtml(g);
   case "events":return `<h1>${esc(S.school.name)} ${S.school.year}학년도 학사일정</h1>`+docEventsHtml();
-  case "classes":return `<h1>${esc(S.school.name)} 학급별 기초시간표</h1>`+docClassesHtml(opts.onlyGrade);
-  case "teachers":return `<h1>${esc(S.school.name)} 전담교사별 시간표</h1>`+docTeachersHtml();
-  case "rooms":return `<h1>${esc(S.school.name)} 특별실별 시간표</h1>`+docRoomsHtml();
-  case "annual":return `<h1>${esc(S.school.name)} 연간시간표</h1>`+docAnnualHtml(cls,sem);
+  case "classes":return `<h1>${esc(S.school.name)} 학급별 기초시간표 (${semLbl})</h1>`+sems.map((sm,i)=>(i?'<div class="page-break"></div>':"")+docClassesHtml(opts.onlyGrade,sm)).join("");
+  case "teachers":return `<h1>${esc(S.school.name)} 전담교사별 시간표 (${semLbl})</h1>`+sems.map((sm,i)=>(i?'<div class="page-break"></div>':"")+docTeachersHtml(sm)).join("");
+  case "rooms":return `<h1>${esc(S.school.name)} 특별실별 시간표 (${semLbl})</h1>`+sems.map((sm,i)=>(i?'<div class="page-break"></div>':"")+docRoomsHtml(sm)).join("");
+  case "annual":return `<h1>${esc(S.school.name)} 연간시간표 (${semLbl})</h1>`+docAnnualHtml(cls,sem,semScope);
   case "weekly":return docWeeklyHtml(cls,sem,opts.weekStart,opts);
-  case "creative":return `<h1>${esc(S.school.name)} ${g}학년 창체 운영계획</h1>`+docCreativeHtml(g);
+  case "creative":return `<h1>${esc(S.school.name)} ${g}학년 창체 운영계획 (${semLbl})</h1>`+docCreativeHtml(g,semScope);
   case "safety":return `<h1>${esc(S.school.name)} ${g}학년 학교안전교육(51차시)</h1>`+docSafetyHtml(cls);
   case "topics":return `<h1>${esc(S.school.name)} ${g}학년 범교과 지도계획</h1>`+docTopicsHtml(cls);
-  case "progress":return `<h1>${esc(S.school.name)} 교과·창체 전 과목 진도표</h1>`+docProgressHtml(cls,sem);
+  case "progress":return `<h1>${esc(S.school.name)} 교과·창체 전 과목 진도표 (${semLbl})</h1>`+sems.map((sm,i)=>(i?'<div class="page-break"></div>':"")+docProgressHtml(cls,sm)).join("");
   case "progress_annual_grid":return `<h1>${esc(S.school.name)} 교육과정 연간지도 계획 진도표</h1>`+docProgressAnnualGridHtml(cls);
   case "progress_unit":return `<h1>${esc(S.school.name)} 교과별 단원·차시 요약 진도표</h1>`+docProgressUnitSummaryHtml(cls);
-  case "progress_subject":return `<h1>${esc(S.school.name)} 교과별 단독 진도표</h1>`+docProgressSubjectHtml(cls,sem,opts.subject);
-  case "progress_creative":return `<h1>${esc(S.school.name)} 창체 학기별 진도표</h1>`+docProgressCreativeHtml(cls);
+  case "progress_subject":return `<h1>${esc(S.school.name)} 교과별 단독 진도표 (${semLbl})</h1>`+docProgressSubjectHtml(cls,sem,opts.subject,semScope);
+  case "progress_creative":return `<h1>${esc(S.school.name)} 창체 학기별 진도표 (${semLbl})</h1>`+docProgressCreativeHtml(cls,semScope);
   case "projects":return `<h1>${esc(S.school.name)} 프로젝트 학습 계획</h1>`+docProjectsHtml(g);
   default:return docCurriculum5ChHtml(g);
  }
@@ -1305,7 +1326,7 @@ function triggerBlobDownload(name,blob){
 const CLEAN_FILE_PREFIX={
  eval:"전교교육과정_총괄표",
  curriculum:"학년교육과정_전체",
- assessment:"교과학습_평가계획서",
+ assessment:"과정중심_평가계획표",
  plan:"시수편성표",
  events:"연간학사일정",
  classes:"학급별_기초시간표",
@@ -1316,8 +1337,8 @@ const CLEAN_FILE_PREFIX={
  progress_annual_grid:"연간지도계획_3과목진도표",
  progress:"전과목_차시별진도표",
  progress_unit:"교과별_단원요약진도표",
- progress_subject:"교과단독_상세진도표",
- progress_creative:"창체_학기별진도표",
+ progress_subject:"교과단독_진도표",
+ progress_creative:"창체_진도표",
  creative:"창의적체험활동_계획",
  safety:"학교안전교육_51차시",
  topics:"범교과_지도계획",
@@ -1326,24 +1347,34 @@ const CLEAN_FILE_PREFIX={
 
 async function exportDocHwpx(kind,opts={}){
  try{
-  const meta=DOC_CATALOG.find(d=>d.id===kind)||{label:kind,landscape:false};
+  const meta=DOC_CATALOG.find(d=>d.id===kind)||{label:kind,landscape:false,semSplit:false};
   const targetGrade=String(opts.grade||curGradeStr());
+  const targetCls=opts.cls||curClass();
+  const semScope=opts.semScope||(typeof exportSemScope!=="undefined"?exportSemScope:"both");
+  const semTag=meta.semSplit?(semScope==="1"?"_1학기":semScope==="2"?"_2학기":"_1·2학기"):"";
   let blob, fname;
   if(kind==="curriculum"&&typeof buildCurriculumHwpxFromTemplate==="function"){
    blob=await buildCurriculumHwpxFromTemplate(targetGrade);
    fname=`(붙임)${S.school.year}학년도_${targetGrade}학년_교육과정_편성·운영_계획.hwpx`;
+  }else if(kind==="assessment"&&typeof buildAssessmentHwpxFromTemplate==="function"){
+   blob=await buildAssessmentHwpxFromTemplate(targetGrade,semScope);
+   fname=`${S.school.year}학년도_${targetGrade}학년${semTag}_과정중심평가계획표.hwpx`;
+  }else if((kind==="progress"||kind==="progress_subject"||kind==="progress_creative")&&typeof buildProgressHwpxFromTemplate==="function"){
+   const subjFilter=kind==="progress_creative"?"창체":kind==="progress_subject"?(opts.subject||exportProgressSubject||"국어"):"";
+   blob=await buildProgressHwpxFromTemplate(targetCls,semScope,subjFilter);
+   const subjTag=subjFilter?`_${subjFilter}`:"_전과목";
+   fname=`${S.school.year}학년도_${targetCls.grade}학년${targetCls.classNo}반${semTag}${subjTag}_진도표.hwpx`;
   }else{
-   const html=buildDocHtml(kind,opts);
+   const html=buildDocHtml(kind,{...opts,semScope});
    const title=`${S.school.name||"학교"} ${S.school.year} ${meta.label}`;
    blob=await buildHwpxFromHtml(html,title,meta.landscape,{onePage:kind==="weekly"});
    const prefix=CLEAN_FILE_PREFIX[kind]||kind;
    const subjTag=(kind==="progress_subject"&&(opts.subject||exportProgressSubject))?`_${opts.subject||exportProgressSubject}`:"";
    if(kind==="weekly"&&opts.weekStart){
-    const cObj=opts.cls||curClass();
     const wkTag=opts.wkNo?`${opts.wkNo}주_`:"";
-    fname=`${prefix}_${cObj.grade}학년${cObj.classNo}반_${wkTag}${opts.weekStart.replace(/-/g,"")}.hwpx`;
+    fname=`${prefix}_${targetCls.grade}학년${targetCls.classNo}반_${wkTag}${opts.weekStart.replace(/-/g,"")}.hwpx`;
    }else{
-    fname=`${prefix}${subjTag}_${targetGrade}학년_${todayCompact()}.hwpx`;
+    fname=`${prefix}${subjTag}_${targetGrade}학년${semTag}_${todayCompact()}.hwpx`;
    }
   }
   const url=triggerBlobDownload(fname,blob);
@@ -1356,8 +1387,10 @@ async function exportDocHwpx(kind,opts={}){
 
 async function exportDocXlsx(kind,opts={}){
  try{
-  const meta=DOC_CATALOG.find(d=>d.id===kind)||{label:kind};
-  const html=buildDocHtml(kind,opts);
+  const meta=DOC_CATALOG.find(d=>d.id===kind)||{label:kind,semSplit:false};
+  const semScope=opts.semScope||(typeof exportSemScope!=="undefined"?exportSemScope:"both");
+  const semTag=meta.semSplit?(semScope==="1"?"_1학기":semScope==="2"?"_2학기":"_1·2학기"):"";
+  const html=buildDocHtml(kind,{...opts,semScope});
   const sheets=htmlToXlsxSheets(html,meta.label.slice(0,22));
   const blob=await buildXlsxBlob(sheets);
   const prefix=CLEAN_FILE_PREFIX[kind]||kind;
@@ -1368,7 +1401,7 @@ async function exportDocXlsx(kind,opts={}){
    const wkTag=opts.wkNo?`${opts.wkNo}주_`:"";
    fname=`${prefix}_${cObj.grade}학년${cObj.classNo}반_${wkTag}${opts.weekStart.replace(/-/g,"")}.xlsx`;
   }else{
-   fname=`${prefix}${subjTag}_${opts.grade||curGradeStr()}학년_${todayCompact()}.xlsx`;
+   fname=`${prefix}${subjTag}_${opts.grade||curGradeStr()}학년${semTag}_${todayCompact()}.xlsx`;
   }
   const url=triggerBlobDownload(fname,blob);
   const sizeKb=(blob.size/1024).toFixed(1);

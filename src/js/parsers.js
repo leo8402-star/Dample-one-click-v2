@@ -96,36 +96,52 @@ ${sp.schema}`;
  return callGemini(prompt,{json:true,temperature:0.6});
 }
 
+/* 과정중심평가 필수반영사항(MD) 기반 수업·평가 연계 및 피드백·자기평가 초안 생성 */
+function buildRuleLessonLink(subject,domain,unit,method,stdText){
+ const clean=String(stdText||"").replace(/\[[246][가-힣]{1,3}\d{2}-\d{2}\]\s*/g,"").replace(/\.$/,"").trim();
+ const core=clean.length>46?clean.slice(0,46)+"…":clean;
+ const m=method||"관찰평가·서술·논술형";
+ const modelMap={
+  "국어":"문제 해결 수업","수학":"개념 형성·문제 해결 수업","사회":"탐구·토의 수업","도덕":"가치 탐구·실천 수업",
+  "과학":"탐구·실험 수업","체육":"기능·경기 수행 수업","음악":"표현·감상 활동 수업","미술":"창의적 표현·감상 수업",
+  "영어":"의사소통 중심 수업","실과":"실습·프로젝트 수업","학교자율시간":"프로젝트 탐구 수업"
+ };
+ const mdl=modelMap[subject]||"학생 참여형 탐구 수업";
+ return `[${mdl}, 그와 연계한 평가]\n▪(${mdl}) ${unit?`'${unit}' 단원에서 `:""}${core} 활동을 사전 학습과 연계해 정규 수업 중 수행함.\n⇒(${m}) 과제형(숙제)을 배제하고 수업 시간 내 학습 과정과 산출물을 관찰·기록함. 수행 도중 개별 피드백과 수정·보완 기회 및 자기평가 성찰 기회를 제공함.`;
+}
+
 /* 실제 2022 성취기준 원문 기반 상·중·하 3단계 성취수준 초안 생성 (할루시네이션 0% — 원문 그대로 활용) */
-function buildRuleRubricFromStandard(stdText){
+function buildRuleRubricFromStandard(stdText,subject,domain,unit,method){
  const clean=String(stdText||"").replace(/\[[246][가-힣]{1,3}\d{2}-\d{2}\]\s*/g,"").replace(/\.$/,"").trim();
  const core=clean.length>56?clean.slice(0,56)+"…":clean;
- const elem=`• ${core}`;
+ const elem=`${core}`;
  return {
   element:elem,
+  lessonLink:buildRuleLessonLink(subject||"",domain||"",unit||"",method||"",stdText),
   levels:{
-   very:`${core} 활동을 스스로 구체적이고 정확하게 수행하며 모범을 보임.`,
-   good:`${core} 활동의 핵심 내용을 이해하고 대체로 잘 수행함.`,
-   effort:`교사나 친구의 안내를 받아 ${core} 활동의 기초적인 부분에 참여하려 노력함.`
+   very:`${core} 활동을 스스로 구체적이고 정확하게 수행하며 이유나 근거를 명확히 제시한다.`,
+   good:`${core} 활동의 핵심 내용을 이해하고 대체로 적절하게 수행한다.`,
+   effort:`교사나 친구의 안내 및 자료의 도움을 받아 ${core} 활동의 기초적인 부분에 참여한다.`
   }
  };
 }
 
-async function generateRubricWithGemini(subject,domain,unit,stdText){
+async function generateRubricWithGemini(subject,domain,unit,stdText,method){
  const g=curGradeStr();
- const schema='{"element":"• 평가요소1\\n• 평가요소2","very":"상 수준 기준 1문장","good":"중 수준 기준 1문장","effort":"하 수준 기준 1문장"}';
- const prompt=`당신은 대한민국 초등학교 2022 개정 과정중심평가 전문가입니다.
-대상: 초등학교 ${g}학년 ${subject} (${domain} 영역 / 단원: ${unit||"해당 단원"})
+ const schema='{"element":"평가요소 1줄","lessonLink":"[수업모형, 그와 연계한 평가]\\n▪(수업 활동) ...\\n⇒(평가·피드백·자기평가) ...","very":"상 수준 수행 특성 1문장","good":"중 수준 수행 특성 1문장","effort":"하 수준 수행 특성 1문장"}';
+ const prompt=`당신은 대한민국 초등학교 2022 개정 과정중심평가(교육부훈령 제555호) 전문가입니다.
+대상: 초등학교 ${g}학년 ${subject} (${domain} 영역 / 단원: ${unit||"해당 단원"} / 평가방법: ${method||"관찰평가·서술·논술형"})
 실제 2022 성취기준 원문: ${stdText}
-규칙:
-- 반드시 위 성취기준 원문의 범위 안에서만 작성하세요 (선행학습·없는 내용 절대 금지).
-- 과제형(숙제) 표현 금지, 정규 수업 시간 내 참여·과정·산출물 중심으로 작성하세요.
-- 점수·등급·석차 표현 금지, 상·중·하 3단계 각각 공시용 평가계획표 길이(25~55자, '~함.' 종결체)로 작성하세요.
+필수 규칙:
+- 반드시 위 성취기준 원문 범위 안에서만 작성 (선행평가·교육과정 밖 출제 금지).
+- 과제형(숙제) 금지, 정규 수업 시간 내 수행 + 과정 중 피드백·수정 기회 + 자기평가 성찰을 lessonLink에 반영.
+- 점수·등급·석차 금지, 상·중·하 3단계 척도별 수행 특성을 각각 1문장(30~65자, '~한다.' 종결체)으로 작성.
 - 설명 없이 아래 JSON만 출력하세요:
 ${schema}`;
  const r=await callGemini(prompt,{json:true,temperature:0.4});
  return {
   element:r.element||"",
+  lessonLink:r.lessonLink||buildRuleLessonLink(subject,domain,unit,method,stdText),
   levels:{very:r.very||"",good:r.good||"",effort:r.effort||""}
  };
 }

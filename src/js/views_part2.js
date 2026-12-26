@@ -173,6 +173,9 @@ function renderOperationTab(){
    <h2><span class="step-no">6단계.</span> ${gd.grade}학년 교과 진도 · 창체(3영역) · 안전(51) · 범교과 · 프로젝트</h2>
    <p class="hint">5단계 연간시간표에서 확정된 날짜·시수를 바탕으로 Ⅳ장 진도표, 창의적 체험활동, 안전교육 7대 표준안, 범교과·프로젝트를 편성합니다.</p>
   </div>
+  <div class="page-tools">
+   <button type="button" class="btn navy" id="redistributeCurrBtn">✨ 교육과정 내용에 어울리게 재분배</button>
+  </div>
  </div>
  <div class="subtabs">
   <button type="button" class="${mode==="progress"?"on":""}" data-subtab="operation:progress">1. 교과·창체 진도표</button>
@@ -295,8 +298,11 @@ function renderManageTab(){
     ${exportBarHtml("assessment")}
    </div>
   </div>
-  <div class="notice info" style="margin:6px 0 12px;font-weight:600;font-size:13px">
-   <b>교육청 과정중심평가 필수 지침 적용:</b> ① 일제 지필평가 지양·정규 수업 내 수행평가(<b>과제형·숙제형 금지</b>) ② 점수·등급·석차 미산출(<b>상·중·하 3단계 성취수준 + 문장 서술형</b>) ③ 1~2학년 바·슬·즐 통합 기록 ④ 3~6학년 학교자율시간 평가 포함 ⑤ 생성형 AI 활용 사전 안내 및 결시자·전입생·이의신청 기준 자동 수록
+  <div class="notice info" style="margin:6px 0 12px;font-weight:600;font-size:12.5px;line-height:1.55">
+   <b>초등학교 과정중심평가 계획 필수반영사항 (훈령 제555호 · 2022 개정):</b><br>
+   ① <b>절차·공개:</b> 학년(군)협의회 수립 → 학업성적관리위원회 심의 → 학교장 결정 → 학기 초 학생·학부모 공개 (변경 시 재심의·실시 전 재공지)<br>
+   ② <b>수업–평가–피드백 일체화:</b> 정규 수업 내 수행(<b>선행평가·과제형 금지</b>), <b>수행 도중 피드백 및 수정·개선 기회</b>, <b>자기평가</b>(동료평가 반영 시 사전 공지·교사 검토)<br>
+   ③ <b>채점·맞춤 조정·사후관리:</b> 점수·석차 미산출(<b>상·중·하 척도별 수행 특성</b>), <b>특수교육대상학생(IEP)·결시자·전입생</b> 처리 기준, <b>이의신청·보관·AI 활용 사전 안내</b> 자동 반영
   </div>
 
   ${(()=>{
@@ -380,7 +386,9 @@ function renderManageTab(){
      </div>
     </div>
     <label style="margin-top:0">평가요소</label>
-    <input id="ebElementInp" value="${esc(evalBuilder.element||"")}" placeholder="예: • 토론 절차·규칙 준수  • 타당한 이유와 근거 제시" style="min-height:34px;margin-bottom:6px">
+    <input id="ebElementInp" value="${esc(evalBuilder.element||"")}" placeholder="예: 글쓴이의 의견과 자신의 의견 비교하기" style="min-height:34px;margin-bottom:6px">
+    <label style="margin-top:4px">수업·평가 방법, 연계의 주안점 (수업 활동 · 과정 중 피드백 · 자기평가 포함 — 샘플 HWPX 양식 자동 반영)</label>
+    <textarea id="ebLessonLinkInp" rows="3" style="font-size:13px;margin-bottom:6px" placeholder="자동 채우기 버튼을 누르면 [수업모형, 그와 연계한 평가] · 피드백 · 자기평가 문구가 생성됩니다.">${esc(evalBuilder.lessonLink||"")}</textarea>
     <div class="grid3" style="gap:8px">
      <div><label style="margin:2px 0">상</label><input id="ebLvVery" value="${esc(evalBuilder.levels.very||"")}" placeholder="상 도달 기준" style="min-height:32px;font-size:13px"></div>
      <div><label style="margin:2px 0">중</label><input id="ebLvGood" value="${esc(evalBuilder.levels.good||"")}" placeholder="중 도달 기준" style="min-height:32px;font-size:13px"></div>
@@ -531,18 +539,33 @@ function renderExportTab(){
   <p class="small" style="margin:8px 0 0">※ 1개 학년만 선택하면 해당 학년 <code>.hwpx</code> 파일 1개가, 2~6개 학년을 선택하면 각 학년 <code>.hwpx</code>가 모두 들어 있는 <code>.zip</code> 묶음 파일이 한 번에 생성됩니다.</p>
  </div>
 
- <div class="card-title"><h3>개별 문서별 원클릭 내보내기 (${DOC_CATALOG.length}종 전체 · 각종 진도표 5종 완비 · HWPX / 엑셀 / PDF)</h3>
-  <button type="button" class="btn sm good" id="exportAllXlsxBtn">전교 통합 엑셀(전 시트) 한 방에 받기</button>
+ <div class="card-title" style="flex-wrap:wrap;gap:10px">
+  <div>
+   <h3 style="margin:0">개별 문서별 원클릭 내보내기 (${DOC_CATALOG.length}종 전체 · 샘플 원본양식 HWPX · 엑셀 · PDF/인쇄)</h3>
+   <div class="small" style="margin-top:3px">학기별 출력이 자연스러운 문서(평가계획서·진도표·시간표·창체)는 아래 선택한 학기 범위대로 출력되며, 연간 통합 문서는 나누지 않고 전체로 출력됩니다.</div>
+  </div>
+  <div class="inline-row" style="gap:8px">
+   <div class="seg-btns" role="group" aria-label="출력 학기 범위">
+    <button type="button" data-exp-sem-scope="1" class="${exportSemScope==="1"?"on":""}">1학기만</button>
+    <button type="button" data-exp-sem-scope="2" class="${exportSemScope==="2"?"on":""}">2학기만</button>
+    <button type="button" data-exp-sem-scope="both" class="${exportSemScope==="both"?"on":""}">1·2학기 모두</button>
+   </div>
+   <button type="button" class="btn sm good" id="exportAllXlsxBtn">전교 통합 엑셀(전 시트) 한 방에 받기</button>
+  </div>
  </div>
  <div class="tbl-wrap"><table>
-  <thead><tr><th>분류</th><th>문서명</th><th>미리보기</th><th>한글 (HWPX)</th><th>엑셀 (XLSX)</th><th>PDF / 인쇄</th></tr></thead>
+  <thead><tr><th>분류</th><th>문서명</th><th>출력 범위</th><th>미리보기</th><th>한글 (HWPX)</th><th>엑셀 (XLSX)</th><th>PDF / 인쇄</th></tr></thead>
   <tbody>
    ${DOC_CATALOG.map(d=>{
     const isSubjProg=(d.id==="progress_subject");
     const subjPicker=isSubjProg?` <select id="exportProgSubjSel" style="width:130px;min-height:28px;padding:2px 6px;font-size:12.5px;display:inline-block;margin-left:6px">${gd.subjects.map(s=>`<option value="${esc(s.name)}" ${s.name===exportProgressSubject?"selected":""}>${esc(s.name)}</option>`).join("")}</select>`:"";
+    const tplBadge=d.tpl?` <span class="pill info" style="font-size:10.5px;padding:1px 6px;margin-left:4px">${esc(d.tpl)}</span>`:"";
+    const scopeTxt=d.semSplit?(exportSemScope==="1"?"1학기만":exportSemScope==="2"?"2학기만":"1·2학기 모두"):"연간 통합";
+    const scopePill=d.semSplit?`<span class="pill ok">${scopeTxt}</span>`:`<span class="pill" style="background:#f1f5f9;color:#475569">${scopeTxt}</span>`;
     return `<tr style="${d.group==="각종 진도표"?"background:#fafdff":""}">
      <td><span class="pill ${d.group==="각종 진도표"?"ok":"info"}">${esc(d.group)}</span></td>
-     <td class="left"><b>${esc(d.label)}</b>${subjPicker}</td>
+     <td class="left"><b>${esc(d.label)}</b>${tplBadge}${subjPicker}</td>
+     <td>${scopePill}</td>
      <td><button type="button" class="btn sm sub" data-preview="${d.id}">미리보기</button></td>
      <td><button type="button" class="btn sm hwpx" data-exp-hwpx="${d.id}">HWPX 받기</button></td>
      <td><button type="button" class="btn sm xlsx" data-exp-xlsx="${d.id}">엑셀 받기</button></td>
@@ -625,7 +648,29 @@ function renderModal(){
      </div>
     </div>
 
-    <h4 style="margin:0 0 6px;color:var(--navy-d)">1. 주간 시간표 (월~금) — 음영 미리보기</h4>
+    <div class="flex-between" style="margin-bottom:6px">
+     <h4 style="margin:0;color:var(--navy-d)">1. 주간 시간표 (월~금) — 클릭·드래그로 바로 순서/과목 수정 (5단계 연간시간표 자동 연동)</h4>
+     <span class="small">칸 클릭 → 다른 칸 클릭(또는 드래그): 순서 바꾸기</span>
+    </div>
+    ${modalState.selSlot?(()=>{
+     const [si,sp]=modalState.selSlot.split("|");
+     const sDow=dowOf(si)-1;
+     const sDay=wg.days.find(d=>d.iso===si);
+     const sCell=sDay&&sDay.gridCells[+sp];
+     const curSubj=(sCell&&sCell.subj)||"";
+     return `<div class="notice info flex-between" style="margin:0 0 8px;padding:7px 12px;font-size:13px">
+      <div class="inline-row" style="gap:7px">
+       <span>🔄 <b>선택됨:</b> ${si.slice(5)}(${DAYS[sDow]||""}) ${+sp+1}교시 <b>[${esc(curSubj||"빈칸")}]</b> — 다른 칸 클릭 시 순서 바꾸기 · 또는 과목 변경:</span>
+       <select id="wgSlotSubjSel" style="width:130px;min-height:28px;padding:2px 6px;font-size:12.5px">
+        ${wg.gd.subjects.map(s=>`<option value="${esc(s.name)}" ${s.name===curSubj?"selected":""}>${esc(s.name)}</option>`).join("")}
+       </select>
+       <button type="button" class="btn sm navy" id="wgSlotApplyBtn">과목 반영</button>
+       <button type="button" class="btn sm sub" id="wgSlotEvBtn">📌 행사수업 전환</button>
+       <button type="button" class="btn sm sub" id="wgSlotResetBtn">↺ 기초복원</button>
+      </div>
+      <button type="button" class="btn sm sub" id="wgSlotCancelBtn">선택 해제</button>
+     </div>`;
+    })():""}
     <div class="tbl-wrap" style="margin:0 0 14px"><table class="wg-matrix">
      <thead>
       <tr>
@@ -646,10 +691,12 @@ function renderModal(){
          const lbl=c.kind==="holiday"?`[공휴일] ${c.label}`:c.kind==="closed"?`[휴업일] ${c.label}`:`[전일행사] ${c.label}`;
          return `<td class="${shade?"wg-event":""}">${p===0?`<b>${esc(lbl)}</b>`:""}</td>`;
         }
+        const slotKey=`${dy.iso}|${p}`;
+        const isSel=(modalState.selSlot===slotKey);
         const badge=[];
         if(c.isSpec)badge.push(`전담:${c.specLabel||"전담"}`);
         if(c.isEvent)badge.push(c.eventLabel||"행사");
-        return `<td class="${cellCls(c.isSpec,c.isEvent)}"><b>${esc(c.subj)}</b>${badge.length?`<br><span class="wg-cell-badge">${esc(badge.join(" · "))}</span>`:""}</td>`;
+        return `<td class="wg-slot-cell ${cellCls(c.isSpec,c.isEvent)}${isSel?" wg-slot-sel":""}" draggable="true" data-wg-slot="${slotKey}" title="클릭: 선택/순서 바꾸기 · 드래그로 다른 교시와 맞바꾸기"><b>${esc(c.subj)}</b>${badge.length?`<br><span class="wg-cell-badge">${esc(badge.join(" · "))}</span>`:""}</td>`;
        }).join("")}
       </tr>`).join("")}
      </tbody>
