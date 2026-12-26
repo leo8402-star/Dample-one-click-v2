@@ -286,10 +286,11 @@ const TABS=[
  {id:"schedule",label:"2. 학사·행사·체험"},
  {id:"plan",label:"3. 시수·자율시간"},
  {id:"timetable",label:"4. 시간표·전담·특별실"},
- {id:"operation",label:"5. 진도·창체·안전·범교과"},
- {id:"manage",label:"6. 학년경영·평가계획"},
- {id:"check",label:"7. 최종 오류점검"},
- {id:"export",label:"8. 문서제작·나이스"}
+ {id:"annual",label:"5. 연간시간표 설정"},
+ {id:"operation",label:"6. 진도·창체·안전·범교과"},
+ {id:"manage",label:"7. 학년경영·평가계획"},
+ {id:"check",label:"8. 최종 오류점검·자동개선"},
+ {id:"export",label:"9. 문서제작·나이스"}
 ];
 
 /* ---------- 초등 과정중심평가 교육청 지침 교과별 대표 방법·유의사항 (훈령 제555호·2022 개정 기준) ---------- */

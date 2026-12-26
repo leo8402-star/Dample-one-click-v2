@@ -285,23 +285,23 @@ function evaluateGrade(grade){
    state:autoOk?"ok":needAuto?"warn":"ok",
    msg:!needAuto?"1~2학년 해당 없음":autoOk?`${gd.autonomy.title||"자율시간"} ${autoHours}시간 확보 (기준 ${preset.autonomyMin}↑)`
     :`미충족 (${autoHours}/${preset.autonomyMin}시간)`},
-  {id:"creative",tab:4,name:"창의적 체험활동 3영역 균형",
-   state:creativeOk?"ok":"err",
-   msg:creativeOk?`자율·동아리·진로 합계 ${crDomSum}시간 (창체 시수 일치)`
-    :`영역 합계(${crDomSum}) ≠ 창체 배당(${crPlan})`},
-  {id:"safety",tab:4,name:"학교안전교육 7대 표준안 (51차시)",
-   state:safety.totalOk?"ok":safety.totalActual>=51?"warn":"err",
-   msg:`총 ${safety.totalActual}/51차시 · 재난훈련 ${safety.drills.length}/2종`+
-    (safety.rows.some(r=>r.actual<r.minAllowed)?` · 부족 영역 있음`:"")},
-  {id:"topics",tab:4,name:"범교과 학습주제·의무교육 이수",
-   state:topicsOk?"ok":topicLack.length<=2?"warn":"err",
-   msg:topicsOk?`${topics.length}개 주제 모두 충족`
-    :`부족 ${topicLack.length}건: ${topicLack.slice(0,3).map(t=>`${t.name}(-${t.lack})`).join(", ")}`},
   {id:"timetable",tab:3,name:"기초시간표·전담·특별실 충돌",
    state:ttOk?"ok":"err",
    msg:ttOk?`${gClasses.length}학급 배치 완료 · 충돌 0건`
     :[emptyCells?`빈 칸 ${emptyCells}개`:"",gradeConf.length?`충돌 ${gradeConf.length}건`:""].filter(Boolean).join(" · ")},
-  {id:"doc",tab:5,name:"진도표·출판사·학년경영·평가계획",
+  {id:"creative",tab:5,name:"창의적 체험활동 3영역 균형",
+   state:creativeOk?"ok":"err",
+   msg:creativeOk?`자율·동아리·진로 합계 ${crDomSum}시간 (창체 시수 일치)`
+    :`영역 합계(${crDomSum}) ≠ 창체 배당(${crPlan})`},
+  {id:"safety",tab:5,name:"학교안전교육 7대 표준안 (51차시)",
+   state:safety.totalOk?"ok":safety.totalActual>=51?"warn":"err",
+   msg:`총 ${safety.totalActual}/51차시 · 재난훈련 ${safety.drills.length}/2종`+
+    (safety.rows.some(r=>r.actual<r.minAllowed)?` · 부족 영역 있음`:"")},
+  {id:"topics",tab:5,name:"범교과 학습주제·의무교육 이수",
+   state:topicsOk?"ok":topicLack.length<=2?"warn":"err",
+   msg:topicsOk?`${topics.length}개 주제 모두 충족`
+    :`부족 ${topicLack.length}건: ${topicLack.slice(0,3).map(t=>`${t.name}(-${t.lack})`).join(", ")}`},
+  {id:"doc",tab:6,name:"진도표·출판사·학년경영·평가계획",
    state:docOk?"ok":blankProg===0?"warn":"err",
    msg:docOk?`출판사·진도·목표·평가계획 완비`
     :[blankProg?`빈 진도 ${blankProg}차시`:"",missingPub?`출판사 미선택 ${missingPub}과목`:"",
@@ -324,6 +324,295 @@ function evaluateSchool(){
  const totalClasses=(S.classes||[]).length;
  const cleanGrades=byGrade.filter(x=>x.errorCount===0&&x.warnCount===0).length;
  return {byGrade,totalErrors,totalWarns,conflicts,totalClasses,cleanGrades};
+}
+
+/* ---------- 연간시간표 시수 자동맞추기 (스쿨마스터 핵심 알고리즘) ---------- */
+function autoBalanceAnnualTimetable(cls,sem){
+ cls=cls||curClass();sem=sem||curSem();
+ const gd=S.grades[String(cls.grade)];
+ const cs=curClassSem(cls,sem);
+ if(!cs.annualOverrides)cs.annualOverrides={};
+ invalidateCache();
+ const ann=getAnnualData(cls,sem);
+ const lockedKeys=new Set(Object.keys(cs.assignments||{}).filter(k=>cs.assignments[k]&&(cs.assignments[k].teacherId||cs.assignments[k].roomId)));
+
+ const targetMap={};
+ gd.subjects.forEach(s=>{targetMap[s.name]=sem===1?(+s.plan1||0):(+s.plan2||0);});
+ const curMap={};
+ gd.subjects.forEach(s=>{curMap[s.name]=ann.counts[s.name]||0;});
+
+ const deficit=()=>gd.subjects.map(s=>({name:s.name,diff:(targetMap[s.name]||0)-(curMap[s.name]||0)})).filter(x=>x.diff>0).sort((a,b)=>b.diff-a.diff);
+
+ let changed=0;
+ const slots=[];
+ for(let li=ann.lessons.length-1;li>=0;li--){
+  const L=ann.lessons[li];
+  for(let p=L.cells.length-1;p>=0;p--){
+   const subj=L.cells[p];
+   const meta=L.cellMeta&&L.cellMeta[p];
+   if(meta&&meta.kind==="event")continue;
+   const isSpec=lockedKeys.has(L.day+"-"+p);
+   slots.push({iso:L.date,day:L.day,p,subj,isSpec});
+  }
+ }
+ slots.sort((a,b)=>(a.isSpec?1:0)-(b.isSpec?1:0));
+
+ for(const sl of slots){
+  const defs=deficit();
+  if(!defs.length)break;
+  const curS=sl.subj;
+  const surDiff=curS?((curMap[curS]||0)-(targetMap[curS]||0)):1;
+  if(surDiff>0){
+   const pick=defs[0].name;
+   if(curS===pick)continue;
+   if(!cs.annualOverrides[sl.iso])cs.annualOverrides[sl.iso]={};
+   cs.annualOverrides[sl.iso][sl.p]={subj:pick,kind:"edit",note:"연간시수 자동맞춤"};
+   if(curS)curMap[curS]=(curMap[curS]||0)-1;
+   curMap[pick]=(curMap[pick]||0)+1;
+   changed++;
+  }
+ }
+ invalidateCache();
+ return {changed,after:getAnnualData(cls,sem)};
+}
+
+/* ---------- 오류 점검 → 자동 개선(미리보기 드라이런) → 확인 후 반영 엔진 ---------- */
+function planAutoFixes(scope="grade"){
+ const targetGrades=scope==="school"?[...GRADES]:[curGradeStr()];
+ const origS=S;
+ const beforeSchool=evaluateSchool();
+ const beforeSummary={
+  errors:beforeSchool.totalErrors,
+  warns:beforeSchool.totalWarns,
+  conflicts:beforeSchool.conflicts.length,
+  cleanGrades:beforeSchool.cleanGrades
+ };
+
+ const draft=clone(origS);
+ const changes=[];
+ S=draft;
+ invalidateCache();
+
+ try{
+  const sem=curSem();
+  for(const g of targetGrades){
+   const gd=S.grades[g];
+   const preset=GRADE_PRESETS_2022[g];
+   const gClasses=classesOfGrade(g);
+   const repCls=gClasses[0]||null;
+   const evBefore=evaluateGrade(g);
+
+   // 1. 2022 개정 교과 시수 & ±20% & 체육·예술 감축 복구
+   const hrItem=evBefore.items.find(x=>x.id==="hours");
+   if(hrItem&&hrItem.state!=="ok"){
+    const fixes=[];
+    gd.subjects.forEach(s=>{
+     if(s.base<=0)return;
+     let ann=(+s.plan1||0)+(+s.plan2||0);
+     const minOk=(s.name==="체육"||s.name==="음악"||s.name==="미술")?s.base:Math.ceil(s.base*0.8);
+     const maxOk=Math.floor(s.base*1.2);
+     if(ann<minOk){
+      const add=minOk-ann;
+      s.plan1=(+s.plan1||0)+Math.ceil(add/2);
+      s.plan2=(+s.plan2||0)+(add-Math.ceil(add/2));
+      fixes.push(`${s.name} ${ann}→${minOk}시간`);
+     }else if(ann>maxOk){
+      s.plan2=Math.max(0,(+s.plan2||0)-Math.ceil((ann-maxOk)/2));
+      s.plan1=Math.max(0,maxOk-s.plan2);
+      fixes.push(`${s.name} ${ann}→${maxOk}시간`);
+     }
+    });
+    let curTotal=gd.subjects.reduce((a,s)=>a+(+s.plan1||0)+(+s.plan2||0),0);
+    if(curTotal<preset.annualBase){
+     const lack=preset.annualBase-curTotal;
+     const kor=gd.subjects.find(s=>s.name==="국어")||gd.subjects[0];
+     if(kor){
+      kor.plan1=(+kor.plan1||0)+Math.ceil(lack/2);
+      kor.plan2=(+kor.plan2||0)+(lack-Math.ceil(lack/2));
+      fixes.push(`총시수 보충(${kor.name} +${lack}시간)`);
+     }
+    }
+    if(fixes.length){
+     syncGradeProgress(g);
+     changes.push({grade:g,cat:"2022 교과 시수·±20%",before:hrItem.msg,after:`기준 충족 (${fixes.join(", ")})`});
+    }
+   }
+
+   // 2. 3~6학년 학교자율시간 미충족 자동 편성
+   const auItem=evBefore.items.find(x=>x.id==="autonomy");
+   if(auItem&&auItem.state!=="ok"&&preset.autonomyMin>0){
+    const need=preset.autonomyMin;
+    gd.autonomy.enabled=true;
+    gd.autonomy.hours=Math.max(+gd.autonomy.hours||0,need);
+    if(!gd.autonomy.title)gd.autonomy.title=(g==="3"||g==="4")?"생태·디지털 탐구 프로젝트":"미래사회·진로 융합 프로젝트";
+    let aSubj=gd.subjects.find(x=>x.name==="학교자율시간");
+    if(!aSubj){
+     aSubj={name:"학교자율시간",group:"자율시간",base:0,delta:gd.autonomy.hours,plan1:0,plan2:gd.autonomy.hours,weekly:2,publisher:"해당 없음",competency:"학교자율 역량"};
+     gd.subjects.push(aSubj);
+    }else{
+     const curA=(+aSubj.plan1||0)+(+aSubj.plan2||0);
+     if(curA<need)aSubj.plan2=(+aSubj.plan2||0)+(need-curA);
+    }
+    syncGradeProgress(g);
+    changes.push({grade:g,cat:"학교자율시간 편성",before:auItem.msg,after:`${gd.autonomy.title} ${(+aSubj.plan1||0)+(+aSubj.plan2||0)}시간 편성 완료`});
+   }
+
+   // 3. 창체 3영역 합계 일치 자동 맞춤
+   const crItem=evBefore.items.find(x=>x.id==="creative");
+   if(crItem&&crItem.state!=="ok"){
+    const crSubj=gd.subjects.find(s=>s.name==="창체");
+    if(crSubj&&gd.creative&&gd.creative.domains&&gd.creative.domains.length>=3){
+     const t1=+crSubj.plan1||0, t2=+crSubj.plan2||0;
+     const d=gd.creative.domains;
+     const c1=Math.round(t1*0.25), r1=Math.round(t1*0.15), a1=Math.max(0,t1-c1-r1);
+     const c2=Math.round(t2*0.25), r2=Math.round(t2*0.15), a2=Math.max(0,t2-c2-r2);
+     d[0].sem1=a1;d[0].sem2=a2;d[1].sem1=c1;d[1].sem2=c2;d[2].sem1=r1;d[2].sem2=r2;
+     changes.push({grade:g,cat:"창체 3영역 균형",before:crItem.msg,after:`자율(${a1+a2})·동아리(${c1+c2})·진로(${r1+r2}) = ${t1+t2}시간 일치`});
+    }
+   }
+
+   // 4. 안전교육 7대 표준안(51차시) & 재난훈련 2종 자동 보강
+   const safItem=evBefore.items.find(x=>x.id==="safety");
+   if(safItem&&safItem.state!=="ok"&&repCls){
+    let added=0;
+    if(!gd.safety)gd.safety={targets:{},drills:[]};
+    if(!Array.isArray(gd.safety.drills))gd.safety.drills=[];
+    ["화재 대피 훈련 (4월)","지진·재난 대피 훈련 (9월)"].forEach(dr=>{
+     if(gd.safety.drills.length<2&&!gd.safety.drills.includes(dr))gd.safety.drills.push(dr);
+    });
+    const sum=getSafetySummary(repCls);
+    const pool1=(curClassSem(repCls,1).progress||[]).filter(p=>!p.excess&&!p.safetyId);
+    const pool2=(curClassSem(repCls,2).progress||[]).filter(p=>!p.excess&&!p.safetyId);
+    sum.rows.forEach(r=>{
+     let n1=Math.max(0,r.minSem-r.sem1);
+     let n2=Math.max(0,r.minSem-r.sem2);
+     let rem=Math.max(0,r.target-(r.actual+n1+n2));
+     n1+=Math.ceil(rem/2);n2+=Math.floor(rem/2);
+     while(n1>0&&pool1.length){const p=pool1.shift();p.safetyId=r.id;p.safetySub=r.subcats[0];added++;n1--;}
+     while(n2>0&&pool2.length){const p=pool2.shift();p.safetyId=r.id;p.safetySub=r.subcats[0];added++;n2--;}
+    });
+    if(added>0){
+     const s1Map=new Map((curClassSem(repCls,1).progress||[]).map(p=>[p.subject+"|"+p.seq,p]));
+     const s2Map=new Map((curClassSem(repCls,2).progress||[]).map(p=>[p.subject+"|"+p.seq,p]));
+     gClasses.slice(1).forEach(oc=>{
+      [[1,s1Map],[2,s2Map]].forEach(([sm,mp])=>{
+       (curClassSem(oc,sm).progress||[]).forEach(p=>{
+        const ref=mp.get(p.subject+"|"+p.seq);
+        if(ref&&ref.safetyId){p.safetyId=ref.safetyId;p.safetySub=ref.safetySub;}
+       });
+      });
+     });
+    }
+    const afterSaf=getSafetySummary(repCls);
+    changes.push({grade:g,cat:"안전교육 7대(51차시)",before:safItem.msg,after:`총 ${afterSaf.totalActual}/51차시 · 재난훈련 ${afterSaf.drills.length}종 충족 (+${added}차시 배정)`});
+   }
+
+   // 5. 범교과 부족 차시 자동 배정
+   const topItem=evBefore.items.find(x=>x.id==="topics");
+   if(topItem&&topItem.state!=="ok"&&repCls){
+    const sumT=getTopicSummary(repCls);
+    const allP=[...(curClassSem(repCls,1).progress||[]),...(curClassSem(repCls,2).progress||[])].filter(p=>!p.excess);
+    let tagged=0;
+    sumT.filter(t=>t.lack>0).forEach(t=>{
+     const kws=(t.kw||"").split(",").map(x=>x.trim()).filter(Boolean);
+     const cands=allP.filter(p=>!(p.tags||[]).includes(t.name));
+     cands.sort((a,b)=>{
+      const am=kws.some(k=>(a.title||"").includes(k)||(a.unit||"").includes(k))?1:0;
+      const bm=kws.some(k=>(b.title||"").includes(k)||(b.unit||"").includes(k))?1:0;
+      if(bm!==am)return bm-am;
+      return (a.tags||[]).length-(b.tags||[]).length;
+     });
+     cands.slice(0,t.lack).forEach(p=>{if(!p.tags)p.tags=[];p.tags.push(t.name);tagged++;});
+    });
+    if(tagged>0){
+     changes.push({grade:g,cat:"범교과·의무교육",before:topItem.msg,after:`부족 주제 전량 배정 완료 (+${tagged}건 태그 반영)`});
+    }
+   }
+
+   // 6. 기초시간표 빈 칸 및 전담·특별실 충돌 자동 해소
+   const ttItem=evBefore.items.find(x=>x.id==="timetable");
+   if(ttItem&&ttItem.state!=="ok"){
+    let fixedCls=0;
+    gClasses.forEach(c=>{
+     const cs=curClassSem(c,sem);
+     let empty=0;
+     for(let d=0;d<5;d++)for(let p=0;p<gd.periods[d];p++)if(!cs.timetable[p]||!cs.timetable[p][d])empty++;
+     const hasConf=allSchoolConflicts(sem).some(m=>m.includes(classLabel(c)));
+     if(empty>0||hasConf){
+      if(hasConf)cs.assignments={};
+      autoGenerateClassTimetable(c,sem);
+      fixedCls++;
+     }
+    });
+    if(fixedCls>0){
+     changes.push({grade:g,cat:"기초시간표·전담 충돌",before:ttItem.msg,after:`${fixedCls}개 학급 충돌 회피 자동배치 완료`});
+    }
+   }
+
+   // 7. 출판사·빈 진도·학년목표·수행평가 계획 보완
+   const docItem=evBefore.items.find(x=>x.id==="doc");
+   if(docItem&&docItem.state!=="ok"){
+    const docFixes=[];
+    gd.subjects.forEach(s=>{
+     if(!s.publisher){
+      const ps=(preset.subjects||[]).find(x=>x.name===s.name);
+      s.publisher=(ps&&ps.pub)||(NATIONAL_SUBJECTS.includes(s.name)?"국정":"천재교육");
+      docFixes.push(`${s.name} 출판사(${s.publisher})`);
+     }
+    });
+    if(repCls){
+     [1,2].forEach(sm=>{
+      (curClassSem(repCls,sm).progress||[]).forEach(p=>{
+       if(!p.excess&&!String(p.title||"").trim()){
+        p.title=`${p.unit||p.subject} 핵심 개념 탐구 및 활동 (${p.seq}차시)`;
+        docFixes.push("빈 진도 채움");
+       }
+      });
+     });
+    }
+    if(!gd.curriculumDoc.goals||!gd.curriculumDoc.goals.filter(Boolean).length){
+     gd.curriculumDoc.goals=[`자기주도적 배움과 협력으로 함께 성장하는 ${g}학년`];
+     docFixes.push("기본 학년목표 등록");
+    }
+    if(!gd.curriculumDoc.evaluations||!gd.curriculumDoc.evaluations.length){
+     const bKey=bandKeyOf(g), bMap=STANDARDS_DB_2022[bKey]||{};
+     const kDom=Object.keys(bMap["국어"]||{})[0]||"읽기";
+     const kStd=(bMap["국어"]&&bMap["국어"][kDom]&&bMap["국어"][kDom][0])||`[${g}국] 글의 중심 내용을 파악하고 자신의 생각을 표현한다.`;
+     gd.curriculumDoc.evaluations=[{
+      subject:"국어",sem:"1학기",domain:kDom,unit:"핵심 단원",standard:kStd,
+      element:"• 핵심 내용 파악 및 자신의 생각 정리",method:"서술·논술형, 관찰평가",timing:"5월",scale:"3",
+      levels:{very:"핵심 내용을 정확히 파악하고 근거를 들어 논리적으로 표현함.",good:"핵심 내용을 대체로 파악하고 자신의 생각을 정리함.",effort:"교사의 도움을 받아 핵심 내용을 찾고 간단히 표현함."}
+     }];
+     docFixes.push("과정중심 수행평가 기본 1건 등록");
+    }
+    if(docFixes.length){
+     changes.push({grade:g,cat:"출판사·진도·평가계획",before:docItem.msg,after:[...new Set(docFixes)].slice(0,4).join(", ")});
+    }
+   }
+  }
+
+  invalidateCache();
+  const afterSchool=evaluateSchool();
+  const afterSummary={
+   errors:afterSchool.totalErrors,
+   warns:afterSchool.totalWarns,
+   conflicts:afterSchool.conflicts.length,
+   cleanGrades:afterSchool.cleanGrades
+  };
+  return {scope,targetGrades,changes,before:beforeSummary,after:afterSummary,draft};
+ }finally{
+  S=origS;
+  invalidateCache();
+ }
+}
+
+function applyAutoFixPlan(plan){
+ if(!plan||!plan.draft)return false;
+ S=plan.draft;
+ S.sample=false;
+ invalidateCache();
+ save();
+ return true;
 }
 
 /* ---------- 전교 전담교사·특별실 매트릭스 데이터 ---------- */

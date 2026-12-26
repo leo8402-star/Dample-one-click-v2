@@ -615,18 +615,29 @@ function classInfoLine(c){
  return `${S.school.year}학년도 ${classLabel(c)} (${curSem()}학기)`;
 }
 
-/* ---------- 연간시간표 캐시 엔진 (O(1) 날짜 조회) ---------- */
+/* ---------- 연간시간표 캐시 엔진 (O(1) 날짜 조회 · 개별 교시 수정/행사 오버라이드 반영) ---------- */
 function getAnnualData(cls,sem){
  cls=cls||curClass();sem=sem||curSem();
  const gd=S.grades[String(cls.grade)];
  const key=`${cls.id}|${sem}`;
  if(annualCache.has(key))return annualCache.get(key);
  const cs=curClassSem(cls,sem);
+ const overrides=cs.annualOverrides||{};
  const [start,end]=semRange(sem);
  const hol=noClassDates(S.school.events,start,end);
  const evMap={};
- (S.school.events||[]).filter(e=>e.type==="행사").forEach(e=>{evMap[e.date]=e.name;});
+ (S.school.events||[]).filter(e=>e.type==="행사").forEach(e=>{
+  evMap[e.date]=evMap[e.date]?(evMap[e.date]+", "+e.name):e.name;
+ });
  const lessons=[], counts={}, seqDateMap={};
+ const crSubCounts={auto:0,club:0,career:0};
+ // 창체 기본 3영역 비율 (명시적 crDom 없을 때 분배 기준)
+ const crDoms=(gd.creative&&gd.creative.domains)||[];
+ const crPlanA=crDoms[0]?(sem===1?+crDoms[0].sem1||0:+crDoms[0].sem2||0):0;
+ const crPlanC=crDoms[1]?(sem===1?+crDoms[1].sem1||0:+crDoms[1].sem2||0):0;
+ const crPlanR=crDoms[2]?(sem===1?+crDoms[2].sem1||0:+crDoms[2].sem2||0):0;
+ let crUnassigned=0;
+
  let cap=0, maxP=Math.max(...gd.periods,1);
  eachDateStr(start,end,(iso,dow)=>{
   if(dow>=1&&dow<=5&&!hol.has(iso)){
@@ -635,22 +646,40 @@ function getAnnualData(cls,sem){
    const total=adj?Math.max(1,Math.min(10,+adj.periods||base)):base;
    cap+=total;
    if(total>maxP)maxP=total;
-   const cells=[];
+   const cells=[], cellMeta=[];
+   const dayOv=overrides[iso]||{};
    for(let p=0;p<total;p++){
-    const v=p<base?(cs.timetable[p]&&cs.timetable[p][day])||"":((adj&&adj.extraSubjects&&adj.extraSubjects[p-base])||"");
+    const baseSubj=p<base?(cs.timetable[p]&&cs.timetable[p][day])||"":((adj&&adj.extraSubjects&&adj.extraSubjects[p-base])||"");
+    const ov=dayOv[p];
+    const v=(ov&&typeof ov.subj==="string")?ov.subj:baseSubj;
+    const isModified=!!(ov&&typeof ov.subj==="string"&&(ov.subj!==baseSubj||ov.kind==="event"||ov.kind==="theme"));
+    const meta=ov?{kind:ov.kind||(ov.subj!==baseSubj?"edit":"base"),baseSubj,note:ov.note||"",crDom:ov.crDom||""}:{kind:"base",baseSubj,note:"",crDom:""};
     cells.push(v);
+    cellMeta.push(meta);
     if(v){
      counts[v]=(counts[v]||0)+1;
      const seq=counts[v];
      seqDateMap[v+"|"+seq]={date:iso,dow:DAYS[day],period:p+1};
+     if(v==="창체"){
+      if(meta.crDom&&Object.prototype.hasOwnProperty.call(crSubCounts,meta.crDom))crSubCounts[meta.crDom]++;
+      else crUnassigned++;
+     }
     }
    }
    const diff=total-base;
    const adjLbl=adj&&diff!==0?`${diff<0?"단축":"연장"} ${total}교시${adj.reason?"("+adj.reason+")":""}`:"";
-   lessons.push({date:iso,day,cells,event:evMap[iso]||"",basePeriods:base,periods:total,adjustment:adjLbl});
+   lessons.push({date:iso,day,cells,cellMeta,event:evMap[iso]||"",basePeriods:base,periods:total,adjustment:adjLbl});
   }
  });
- const res={lessons,counts,seqDateMap,cap,maxP};
+ // 미지정 창체 차시는 3영역 계획 비율로 배분하여 통계표 표시
+ if(crUnassigned>0){
+  const planSum=Math.max(1,crPlanA+crPlanC+crPlanR);
+  const addC=Math.round(crUnassigned*(crPlanC/planSum));
+  const addR=Math.round(crUnassigned*(crPlanR/planSum));
+  const addA=Math.max(0,crUnassigned-addC-addR);
+  crSubCounts.auto+=addA;crSubCounts.club+=addC;crSubCounts.career+=addR;
+ }
+ const res={lessons,counts,seqDateMap,cap,maxP,crSubCounts};
  annualCache.set(key,res);
  return res;
 }

@@ -170,8 +170,8 @@ function renderOperationTab(){
 
  return `<div class="page-head">
   <div>
-   <h2><span class="step-no">5단계.</span> ${gd.grade}학년 교과 진도 · 창체(3영역) · 안전(51) · 범교과 · 프로젝트</h2>
-   <p class="hint">Ⅳ장 교육과정 운영에 들어가는 진도표, 창의적 체험활동, 안전교육 7대 표준안, 범교과·프로젝트를 편성합니다.</p>
+   <h2><span class="step-no">6단계.</span> ${gd.grade}학년 교과 진도 · 창체(3영역) · 안전(51) · 범교과 · 프로젝트</h2>
+   <p class="hint">5단계 연간시간표에서 확정된 날짜·시수를 바탕으로 Ⅳ장 진도표, 창의적 체험활동, 안전교육 7대 표준안, 범교과·프로젝트를 편성합니다.</p>
   </div>
  </div>
  <div class="subtabs">
@@ -181,10 +181,10 @@ function renderOperationTab(){
   <button type="button" class="${mode==="topics"?"on":""}" data-subtab="operation:topics">4. 범교과 (${topics.length-lackTopics.length}/${topics.length}) · 프로젝트</button>
  </div>
  ${body}
- ${stepFooterHtml(4)}`;
+ ${stepFooterHtml(5)}`;
 }
 
-/* ---------- 6단계 AI 문장 생성 보조 박스 헬퍼 ---------- */
+/* ---------- 7단계 AI 문장 생성 보조 박스 헬퍼 ---------- */
 function aiSentenceBoxHtml(kind,targetKey,placeholder,btnLabel="AI 문장 생성"){
  const chips=AI_KEYWORD_PRESETS[kind]||[];
  const inpId=`aiKw_${kind}_${targetKey}`;
@@ -200,13 +200,13 @@ function aiSentenceBoxHtml(kind,targetKey,placeholder,btnLabel="AI 문장 생성
  </div>`;
 }
 
-/* ---------- 6단계: 학년 경영(Ⅰ~Ⅱ장) · 역량기반 과정중심 평가(Ⅴ장) ---------- */
+/* ---------- 7단계: 학년 경영(Ⅰ~Ⅱ장) · 역량기반 과정중심 평가(Ⅴ장) ---------- */
 function renderManageTab(){
  const g=curGradeStr(), gd=curGradeObj(), doc=gd.curriculumDoc, gClasses=classesOfGrade(g);
  const apiConnected=!!geminiKey();
  return `<div class="page-head">
   <div>
-   <h2><span class="step-no">6단계.</span> ${g}학년 경영(Ⅰ~Ⅱ장) · 역량기반 과정중심 평가(Ⅴ장)</h2>
+   <h2><span class="step-no">7단계.</span> ${g}학년 경영(Ⅰ~Ⅱ장) · 역량기반 과정중심 평가(Ⅴ장)</h2>
    <p class="hint">추천단어를 누르거나 키워드를 입력해 <b>AI 문장 생성</b>을 누르면, 실제 학년교육과정 샘플 길이(1문장)에 맞춰 바로 문장을 채워줍니다.</p>
   </div>
   <div class="page-tools">
@@ -417,21 +417,36 @@ function renderManageTab(){
   </table></div>
  </div>
 
- ${stepFooterHtml(5)}`;
+ ${stepFooterHtml(6)}`;
 }
 
-/* ---------- 7단계: 최종 오류점검 (1~6단계 완료 후 전교·학년 일괄 검수) ---------- */
+/* ---------- 8단계: 최종 오류점검 · 자동 개선 (미리보기 → 확인 후 반영) ---------- */
 function renderCheckTab(){
  const ev=evaluateSchool();
  const curEv=ev.byGrade.find(g=>g.grade===curGradeStr())||ev.byGrade[0];
  const errCls=ev.totalErrors?"err":ev.totalWarns?"warn":"ok";
+ const hasCurIssue=(curEv.errorCount+curEv.warnCount)>0;
+ const hasAnyIssue=(ev.totalErrors+ev.totalWarns+ev.conflicts.length)>0;
 
  return `<div class="page-head">
   <div>
-   <h2><span class="step-no">7단계.</span> 최종 오류점검 (검수)</h2>
-   <p class="hint">1~6단계에서 입력한 전교(1~6학년 · ${ev.totalClasses}학급) 교육과정의 법정 시수·±20%·자율시간·창체·안전 51차시·범교과·전담 충돌을 최종 점검합니다.</p>
+   <h2><span class="step-no">8단계.</span> 최종 오류점검 · 자동 개선 (검수)</h2>
+   <p class="hint">1~7단계 전교(1~6학년 · ${ev.totalClasses}학급) 교육과정을 점검하고, 오류가 발견되면 <b>자동 개선안(변경 전·후)을 먼저 확인한 뒤 승인하여 반영</b>할 수 있습니다.</p>
   </div>
   <div class="page-tools">${exportBarHtml("eval")}</div>
+ </div>
+
+ <div class="card" style="margin-bottom:16px;border:2px solid ${hasAnyIssue?"var(--terra)":"var(--good)"};background:${hasAnyIssue?"#fff9f7":"#f4fbf6"}">
+  <div class="flex-between" style="flex-wrap:wrap;gap:10px">
+   <div>
+    <h3 style="margin:0 0 4px">${hasAnyIssue?`🔧 오류·확인 사항 발견 (전교 오류 ${ev.totalErrors}건 · 확인 ${ev.totalWarns}건 · 충돌 ${ev.conflicts.length}건)`:"✔ 전교 1~6학년 교육과정 오류 0건 (완벽 충족)"}</h3>
+    <div class="small">${hasAnyIssue?"자동 개선 버튼을 누르면 즉시 덮어쓰지 않고, <b>항목별 변경 전·후 비교표</b>를 먼저 보여드립니다. 확인 후 [반영]을 누를 때만 적용됩니다.":"모든 법정 시수·±20%·자율시간·창체·안전 51차시·범교과·전담 시간표가 정상입니다."}</div>
+   </div>
+   <div class="inline-row" style="gap:8px">
+    <button type="button" class="btn ${hasCurIssue?"":"sub"}" id="autoFixGradeBtn">✨ ${curEv.grade}학년 오류 자동 개선 (확인 후 반영)</button>
+    <button type="button" class="btn ${hasAnyIssue?"navy":"sub"}" id="autoFixSchoolBtn">⚡ 전교(1~6학년) 일괄 자동 개선 (확인 후 반영)</button>
+   </div>
+  </div>
  </div>
 
  <div class="grid4" style="margin-bottom:16px">
@@ -477,17 +492,20 @@ function renderCheckTab(){
   </ul>
  </div>
 
- ${stepFooterHtml(6)}`;
+ ${stepFooterHtml(7)}`;
 }
 
-/* ---------- 8단계: 학년교육과정 일괄/선택 제작 · 개별 문서 내보내기 · 나이스 ---------- */
+/* ---------- 9단계: 학년교육과정 일괄/선택 제작 · 각종 진도표 포함 19종 문서 내보내기 · 나이스 ---------- */
 function renderExportTab(){
- const cls=curClass(), sem=curSem(), cs=curClassSem(cls,sem);
+ const cls=curClass(), gd=curGradeObj(), sem=curSem(), cs=curClassSem(cls,sem);
  const selList=selectedExportGrades;
+ if(!gd.subjects.some(s=>s.name===exportProgressSubject)&&gd.subjects.length){
+  exportProgressSubject=gd.subjects[0].name;
+ }
  return `<div class="page-head">
   <div>
-   <h2><span class="step-no">8단계.</span> 문서 제작 · 내보내기 (HWPX · 엑셀 · PDF) · 나이스</h2>
-   <p class="hint">전 학년(1~6학년)을 한꺼번에 묶어 제작하거나, 원하는 특정 학년만 골라 <b>실제 학년교육과정(Ⅰ~Ⅴ장)</b> 파일을 바로 만들 수 있습니다.</p>
+   <h2><span class="step-no">9단계.</span> 문서 제작 · 내보내기 (HWPX · 엑셀 · PDF) · 나이스</h2>
+   <p class="hint">전 학년(1~6학년) 또는 선택 학년의 <b>실제 학년교육과정(Ⅰ~Ⅴ장)</b>과 <b>각종 진도표 5종·연간시간표·평가계획서·안전 51차시</b>를 원클릭으로 제작합니다.</p>
   </div>
  </div>
 
@@ -513,20 +531,24 @@ function renderExportTab(){
   <p class="small" style="margin:8px 0 0">※ 1개 학년만 선택하면 해당 학년 <code>.hwpx</code> 파일 1개가, 2~6개 학년을 선택하면 각 학년 <code>.hwpx</code>가 모두 들어 있는 <code>.zip</code> 묶음 파일이 한 번에 생성됩니다.</p>
  </div>
 
- <div class="card-title"><h3>개별 문서별 원클릭 내보내기 (14종 전체 HWPX · 엑셀 · PDF)</h3>
+ <div class="card-title"><h3>개별 문서별 원클릭 내보내기 (${DOC_CATALOG.length}종 전체 · 각종 진도표 5종 완비 · HWPX / 엑셀 / PDF)</h3>
   <button type="button" class="btn sm good" id="exportAllXlsxBtn">전교 통합 엑셀(전 시트) 한 방에 받기</button>
  </div>
  <div class="tbl-wrap"><table>
   <thead><tr><th>분류</th><th>문서명</th><th>미리보기</th><th>한글 (HWPX)</th><th>엑셀 (XLSX)</th><th>PDF / 인쇄</th></tr></thead>
   <tbody>
-   ${DOC_CATALOG.map(d=>`<tr>
-    <td><span class="pill info">${esc(d.group)}</span></td>
-    <td class="left"><b>${esc(d.label)}</b></td>
-    <td><button type="button" class="btn sm sub" data-preview="${d.id}">미리보기</button></td>
-    <td><button type="button" class="btn sm hwpx" data-exp-hwpx="${d.id}">HWPX 받기</button></td>
-    <td><button type="button" class="btn sm xlsx" data-exp-xlsx="${d.id}">엑셀 받기</button></td>
-    <td><button type="button" class="btn sm pdf" data-exp-pdf="${d.id}">PDF/인쇄</button></td>
-   </tr>`).join("")}
+   ${DOC_CATALOG.map(d=>{
+    const isSubjProg=(d.id==="progress_subject");
+    const subjPicker=isSubjProg?` <select id="exportProgSubjSel" style="width:130px;min-height:28px;padding:2px 6px;font-size:12.5px;display:inline-block;margin-left:6px">${gd.subjects.map(s=>`<option value="${esc(s.name)}" ${s.name===exportProgressSubject?"selected":""}>${esc(s.name)}</option>`).join("")}</select>`:"";
+    return `<tr style="${d.group==="각종 진도표"?"background:#fafdff":""}">
+     <td><span class="pill ${d.group==="각종 진도표"?"ok":"info"}">${esc(d.group)}</span></td>
+     <td class="left"><b>${esc(d.label)}</b>${subjPicker}</td>
+     <td><button type="button" class="btn sm sub" data-preview="${d.id}">미리보기</button></td>
+     <td><button type="button" class="btn sm hwpx" data-exp-hwpx="${d.id}">HWPX 받기</button></td>
+     <td><button type="button" class="btn sm xlsx" data-exp-xlsx="${d.id}">엑셀 받기</button></td>
+     <td><button type="button" class="btn sm pdf" data-exp-pdf="${d.id}">PDF/인쇄</button></td>
+    </tr>`;
+   }).join("")}
   </tbody>
  </table></div>
 
@@ -551,12 +573,44 @@ function renderExportTab(){
   </div>
  </div>
 
- ${stepFooterHtml(7)}`;
+ ${stepFooterHtml(8)}`;
 }
 
-/* ---------- 모달 (문서 미리보기 / 개별 차시 안전·범교과 태그 수동 편집) ---------- */
+/* ---------- 모달 (문서 미리보기 / 개별 차시 태그 편집 / 오류 자동 개선 확인 / API 설정) ---------- */
 function renderModal(){
  if(!modalState)return "";
+ if(modalState.type==="autofix"){
+  const p=modalState.plan;
+  const scopeLbl=p.scope==="school"?"전교 1~6학년 전체":`${p.targetGrades[0]}학년`;
+  return `<div class="modal-bg" id="modalBg"><div class="modal-box" style="max-width:820px">
+   <div class="modal-head">
+    <h3>✨ 오류 자동 개선 미리보기 — ${scopeLbl} (확인 후 반영)</h3>
+    <button type="button" class="btn sm sub" id="closeModalBtn">취소</button>
+   </div>
+   <div class="modal-body">
+    <div class="grid4" style="margin-bottom:14px">
+     <div class="kpi ${p.after.errors===0?"ok":"err"}"><div class="kpi-label">전교 오류</div><div class="kpi-val">${p.before.errors}건 → ${p.after.errors}건</div><div class="kpi-sub">${p.after.errors===0?"모두 해소":"추가 확인 필요"}</div></div>
+     <div class="kpi ${p.after.warns===0?"ok":"warn"}"><div class="kpi-label">확인(경고)</div><div class="kpi-val">${p.before.warns}건 → ${p.after.warns}건</div><div class="kpi-sub">권장 기준 점검</div></div>
+     <div class="kpi ${p.after.conflicts===0?"ok":"err"}"><div class="kpi-label">전담·특별실 충돌</div><div class="kpi-val">${p.before.conflicts}건 → ${p.after.conflicts}건</div><div class="kpi-sub">충돌 회피 배치</div></div>
+     <div class="kpi ok"><div class="kpi-label">이상 없는 학년</div><div class="kpi-val">${p.before.cleanGrades}/6 → ${p.after.cleanGrades}/6</div><div class="kpi-sub">개선 후 결과</div></div>
+    </div>
+    ${p.changes.length?`
+     <p class="small" style="margin:0 0 8px">아래 <b>${p.changes.length}건</b>의 자동 개선 내용을 확인한 뒤, <b>[✔ 확인하고 결과 반영]</b> 버튼을 누르면 실제 교육과정 자료에 적용됩니다.</p>
+     <div class="tbl-wrap" style="max-height:340px;overflow:auto"><table>
+      <thead><tr><th style="width:62px">학년</th><th style="width:145px">점검 항목</th><th>변경 전 (오류·미충족)</th><th>변경 후 (자동 개선안)</th></tr></thead>
+      <tbody>
+       ${p.changes.map(c=>`<tr><td><b>${c.grade}학년</b></td><td><b>${esc(c.cat)}</b></td><td class="left small" style="color:var(--err)">${esc(c.before)}</td><td class="left small" style="color:var(--good);font-weight:700">${esc(c.after)}</td></tr>`).join("")}
+      </tbody>
+     </table></div>
+     <div class="flex-between" style="margin-top:14px">
+      <button type="button" class="btn sub" id="closeModalBtn2">취소 (반영 안 함)</button>
+      <button type="button" class="btn good" id="confirmAutoFixBtn">✔ 확인하고 결과 반영 (${p.changes.length}건 적용)</button>
+     </div>`
+     :`<div class="notice ok">✔ ${scopeLbl}에 자동으로 개선할 오류·미충족 항목이 없습니다!</div>
+       <div style="text-align:right;margin-top:12px"><button type="button" class="btn navy" id="closeModalBtn2">닫기</button></div>`}
+   </div>
+  </div></div>`;
+ }
  if(modalState.type==="preview"){
   return `<div class="modal-bg" id="modalBg"><div class="modal-box">
    <div class="modal-head">
@@ -605,7 +659,7 @@ function renderModal(){
     <button type="button" class="btn sm sub" id="closeModalBtn">닫기</button>
    </div>
    <div class="modal-body">
-    <p class="small" style="margin-top:0">본인의 Google AI Studio(<a href="https://aistudio.google.com/apikey" target="_blank" rel="noopener">aistudio.google.com/apikey</a>)에서 발급한 Gemini API 키를 넣으면 6단계 문장 생성 등 AI 기능을 사용할 수 있습니다. 키는 이 브라우저에만 저장되고 백업 JSON에는 포함되지 않습니다.</p>
+    <p class="small" style="margin-top:0">본인의 Google AI Studio(<a href="https://aistudio.google.com/apikey" target="_blank" rel="noopener">aistudio.google.com/apikey</a>)에서 발급한 Gemini API 키를 넣으면 7단계 문장 생성 등 AI 기능을 사용할 수 있습니다. 키는 이 브라우저에만 저장되고 백업 JSON에는 포함되지 않습니다.</p>
     <label>Gemini API 키 ${geminiKey()?'<span class="good">(저장됨)</span>':''}</label>
     <input id="modalGeminiKey" type="password" autocomplete="off" placeholder="${geminiKey()?"저장됨 — 변경 시 새 키 입력":"AIza... 키 붙여넣기"}">
     <label>모델 이름</label>

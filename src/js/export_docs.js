@@ -1,4 +1,4 @@
-/* ---------- 14종 교육과정 문서 생성기 (HWPX · XLSX · PDF 통합) ---------- */
+/* ---------- 19종 교육과정 문서 생성기 (HWPX · XLSX · PDF 통합 · 각종 진도표 완비) ---------- */
 const DOC_CATALOG=[
  {id:"eval",label:"전교 교육과정 편성·시수·오류점검 총괄표 (1~6학년)",landscape:false,group:"학교 전체"},
  {id:"curriculum",label:"학년 교육과정 편성·운영 계획 (Ⅰ~Ⅴ장 전체)",landscape:false,group:"학년 교육과정"},
@@ -8,12 +8,16 @@ const DOC_CATALOG=[
  {id:"classes",label:"학년·전교 학급별 기초시간표",landscape:false,group:"시간표·전담"},
  {id:"teachers",label:"전교 전담교사별 시간표 및 시수 집계",landscape:false,group:"시간표·전담"},
  {id:"rooms",label:"특별실별 사용 시간표",landscape:false,group:"시간표·전담"},
- {id:"annual",label:"연간시간표 (학기 전체 전개)",landscape:false,group:"시간표·전담"},
+ {id:"annual",label:"연간시간표 및 연간시수 통계표 (1·2학기)",landscape:false,group:"시간표·전담"},
  {id:"weekly",label:"주간학습안내 (선택 주)",landscape:false,group:"시간표·전담"},
+ {id:"progress_annual_grid",label:"교육과정 연간지도 계획 진도표 (3과목 묶음 주차별 · 1·2학기)",landscape:false,group:"각종 진도표"},
+ {id:"progress",label:"교과·창체 전 과목 차시별 상세 진도표 (출판사·날짜·태그)",landscape:false,group:"각종 진도표"},
+ {id:"progress_unit",label:"교과별 단원·차시 요약 진도표 (1·2학기 한눈에 보기)",landscape:false,group:"각종 진도표"},
+ {id:"progress_subject",label:"교과별 단독 진도표 (선택 과목 · 출판사·수업일·단원)",landscape:false,group:"각종 진도표"},
+ {id:"progress_creative",label:"창의적 체험활동 학기별 차시 진도표 (1·2학기)",landscape:false,group:"각종 진도표"},
  {id:"creative",label:"창의적 체험활동(3영역) 연간 운영계획",landscape:false,group:"창체·안전·범교과"},
  {id:"safety",label:"학교안전교육 7대 표준안(51차시) 계획",landscape:false,group:"창체·안전·범교과"},
  {id:"topics",label:"범교과 학습주제·의무교육 지도계획",landscape:false,group:"창체·안전·범교과"},
- {id:"progress",label:"교과·창체 연간 진도표 (출판사 포함)",landscape:false,group:"진도·프로젝트"},
  {id:"projects",label:"교육과정 재구성·프로젝트 학습 계획",landscape:false,group:"진도·프로젝트"}
 ];
 
@@ -155,8 +159,26 @@ function docRoomsHtml(){
 
 function docAnnualHtml(cls,sem){
  cls=cls||curClass();sem=sem||curSem();
- const data=getAnnualData(cls,sem);
- return `<h2>${classLabel(cls)} ${sem}학기 연간시간표 (수업일 ${data.lessons.length}일 · 확보 ${data.cap}시간)</h2>
+ const gd=S.grades[String(cls.grade)];
+ const d1=getAnnualData(cls,1), d2=getAnnualData(cls,2);
+ const data=sem===2?d2:d1;
+ const statCols=gd.subjects.map(s=>{
+  const a1=d1.counts[s.name]||0, p1=+s.plan1||0, a2=d2.counts[s.name]||0, p2=+s.plan2||0;
+  return {name:s.name,a1,p1,df1:a1-p1,a2,p2,df2:a2-p2,aT:a1+a2,pT:p1+p2,dfT:(a1+a2)-(p1+p2)};
+ });
+ const sumA1=statCols.reduce((a,c)=>a+c.a1,0), sumP1=statCols.reduce((a,c)=>a+c.p1,0);
+ const sumA2=statCols.reduce((a,c)=>a+c.a2,0), sumP2=statCols.reduce((a,c)=>a+c.p2,0);
+ return `<h2>${classLabel(cls)} ${S.school.year}학년도 연간시수 통계표</h2>
+  <table><thead><tr><th>구분</th>${statCols.map(c=>`<th>${esc(c.name)}</th>`).join("")}<th>합계</th></tr></thead><tbody>
+   <tr><td><b>1학기 실제</b></td>${statCols.map(c=>`<td>${c.a1}</td>`).join("")}<td><b>${sumA1}</b></td></tr>
+   <tr><td>1학기 기준</td>${statCols.map(c=>`<td>${c.p1}</td>`).join("")}<td>${sumP1}</td></tr>
+   <tr class="sum-row"><td>1학기 증감</td>${statCols.map(c=>`<td>${c.df1>0?"+":""}${c.df1}</td>`).join("")}<td>${sumA1-sumP1>0?"+":""}${sumA1-sumP1}</td></tr>
+   <tr><td><b>2학기 실제</b></td>${statCols.map(c=>`<td>${c.a2}</td>`).join("")}<td><b>${sumA2}</b></td></tr>
+   <tr><td>2학기 기준</td>${statCols.map(c=>`<td>${c.p2}</td>`).join("")}<td>${sumP2}</td></tr>
+   <tr class="sum-row"><td>2학기 증감</td>${statCols.map(c=>`<td>${c.df2>0?"+":""}${c.df2}</td>`).join("")}<td>${sumA2-sumP2>0?"+":""}${sumA2-sumP2}</td></tr>
+   <tr class="sum-row"><td>연간 증감(실제/기준)</td>${statCols.map(c=>`<td>${c.aT}/${c.pT} (${c.dfT>0?"+":""}${c.dfT})</td>`).join("")}<td>${sumA1+sumA2}/${sumP1+sumP2}</td></tr>
+  </tbody></table>
+  <h2 class="page-break">${classLabel(cls)} ${sem}학기 일별 연간시간표 (수업일 ${data.lessons.length}일 · 확보 ${data.cap}시간)</h2>
   <table><thead><tr><th>날짜</th><th>요일</th>${Array.from({length:data.maxP},(_,p)=>`<th>${p+1}교시</th>`).join("")}<th>행사·단축/연장</th></tr></thead><tbody>
   ${data.lessons.map(l=>`<tr><td>${l.date}</td><td>${DAYS[l.day]}</td>${Array.from({length:data.maxP},(_,p)=>`<td>${esc(l.cells[p]||"")}</td>`).join("")}<td class="left">${esc(l.event)}${l.adjustment?" / "+esc(l.adjustment):""}</td></tr>`).join("")}
   </tbody></table>`;
@@ -255,7 +277,7 @@ function docTopicsHtml(cls){
 function docProgressHtml(cls,sem){
  cls=cls||curClass();sem=sem||curSem();
  const gd=S.grades[String(cls.grade)], cs=curClassSem(cls,sem);
- return `<h2>${classLabel(cls)} ${sem}학기 교과·창체 연간 진도표</h2>
+ return `<h2>${classLabel(cls)} ${S.school.year}학년도 ${sem}학기 교과·창체 전 과목 차시별 진도표</h2>
   <p>채택 출판사: ${gd.subjects.map(s=>`${esc(s.name)}(${esc(s.publisher||"미선택")})`).join(" · ")}</p>`
   +gd.subjects.map(s=>{
    const rows=(cs.progress||[]).filter(p=>!p.excess&&p.subject===s.name);
@@ -267,6 +289,85 @@ function docProgressHtml(cls,sem){
      return `<tr><td>${p.seq}</td><td>${lessonDateStr(cls,sem,p.subject,p.seq)}</td><td>${esc(p.unit||"")}</td><td class="left">${esc(p.title)}</td><td class="left">${esc(badges)}</td></tr>`;
     }).join("")}</tbody></table>`;
   }).join("");
+}
+
+function docProgressAnnualGridHtml(cls){
+ cls=cls||curClass();
+ const s1=buildWeeklyTimeOpTable(cls,1,null);
+ const s2=buildWeeklyTimeOpTable(cls,2,s1.totals);
+ return `<h2>${cls.grade}학년 ${S.school.year}학년도 교육과정 연간지도 계획 진도표 (1·2학기 3과목 묶음)</h2>`
+  +buildAnnualProgressGridHtml(cls,1,s1.weeks)
+  +'<div class="page-break"></div>'
+  +buildAnnualProgressGridHtml(cls,2,s2.weeks);
+}
+
+function docProgressUnitSummaryHtml(cls){
+ cls=cls||curClass();
+ const gd=S.grades[String(cls.grade)];
+ const p1=(curClassSem(cls,1).progress||[]).filter(p=>!p.excess);
+ const p2=(curClassSem(cls,2).progress||[]).filter(p=>!p.excess);
+ const summarize=(list,subj)=>{
+  const m=new Map();
+  list.filter(p=>p.subject===subj).forEach(p=>{
+   const u=p.unit||"핵심 학습";
+   m.set(u,(m.get(u)||0)+1);
+  });
+  return [...m.entries()];
+ };
+ return `<h2>${cls.grade}학년 ${S.school.year}학년도 교과별 단원·차시 요약 진도표 (1·2학기)</h2>`
+  +gd.subjects.map(s=>{
+   const u1=summarize(p1,s.name), u2=summarize(p2,s.name);
+   const tot1=u1.reduce((a,x)=>a+x[1],0), tot2=u2.reduce((a,x)=>a+x[1],0);
+   const rows=[
+    ...u1.map(([u,c],i)=>`<tr><td>1학기</td><td>${i+1}</td><td class="left">${esc(u)}</td><td>${c}차시</td></tr>`),
+    ...u2.map(([u,c],i)=>`<tr><td>2학기</td><td>${i+1}</td><td class="left">${esc(u)}</td><td>${c}차시</td></tr>`)
+   ];
+   return `<h3>${esc(s.name)} — 출판사: ${esc(s.publisher||"미선택")} (1학기 ${tot1} · 2학기 ${tot2} · 연간 ${tot1+tot2}차시)</h3>
+    <table><thead><tr><th>학기</th><th>순</th><th>단원명</th><th>배정 차시</th></tr></thead><tbody>
+    ${rows.join("")||'<tr><td colspan="4">등록된 단원이 없습니다.</td></tr>'}
+    <tr class="sum-row"><td colspan="3">연간 합계</td><td>${tot1+tot2}차시</td></tr>
+    </tbody></table>`;
+  }).join("");
+}
+
+function docProgressSubjectHtml(cls,sem,subjName){
+ cls=cls||curClass();sem=sem||curSem();
+ const gd=S.grades[String(cls.grade)];
+ const targetSubj=subjName||exportProgressSubject||progSubject||(gd.subjects[0]&&gd.subjects[0].name)||"국어";
+ const sObj=gd.subjects.find(s=>s.name===targetSubj)||{name:targetSubj,publisher:""};
+ const rows1=(curClassSem(cls,1).progress||[]).filter(p=>!p.excess&&p.subject===targetSubj);
+ const rows2=(curClassSem(cls,2).progress||[]).filter(p=>!p.excess&&p.subject===targetSubj);
+ const tblFor=(sm,list)=>`<h3>${sm}학기 (${list.length}차시)</h3>
+  <table><thead><tr><th>차시</th><th>수업일</th><th>단원</th><th>학습 내용</th><th>안전·범교과 태그</th></tr></thead><tbody>
+  ${list.map(p=>{
+   const sDom=SAFETY_7_DOMAINS.find(d=>d.id===p.safetyId);
+   const badges=[sDom?`[안전:${sDom.name}]`:"",...(p.tags||[])].filter(Boolean).join(", ");
+   return `<tr><td>${p.seq}</td><td>${lessonDateStr(cls,sm,p.subject,p.seq)}</td><td>${esc(p.unit||"")}</td><td class="left">${esc(p.title)}</td><td class="left">${esc(badges)}</td></tr>`;
+  }).join("")||'<tr><td colspan="5">배정된 차시가 없습니다.</td></tr>'}
+  </tbody></table>`;
+ return `<h2>${classLabel(cls)} ${S.school.year}학년도 [${esc(targetSubj)}] 연간 상세 진도표</h2>
+  <p>출판사: <b>${esc(sObj.publisher||"미선택")}</b> · 연간 총 <b>${rows1.length+rows2.length}차시</b> (1학기 ${rows1.length} / 2학기 ${rows2.length})</p>`
+  +tblFor(1,rows1)+tblFor(2,rows2);
+}
+
+function docProgressCreativeHtml(cls){
+ cls=cls||curClass();
+ const gd=S.grades[String(cls.grade)];
+ const cr=gd.creative||{domains:[],activities:[]};
+ const tblSem=sm=>{
+  const acts=(cr.activities||[]).filter(a=>+a.sem===sm);
+  let cum=0;
+  return `<h3>${sm}학기 창의적 체험활동 진도표</h3>
+   <table><thead><tr><th>순</th><th>월</th><th>영역</th><th>세부영역</th><th>활동 주제</th><th>시수</th><th>누계</th><th>비고</th></tr></thead><tbody>
+   ${acts.map((a,i)=>{
+    cum+=+a.hours||0;
+    const dObj=CREATIVE_DOMAINS.find(x=>x.id===a.domain);
+    return `<tr><td>${i+1}</td><td>${esc(a.month||"")}</td><td>${esc(dObj?dObj.name:a.domain)}</td><td>${esc(a.subarea||"")}</td><td class="left">${esc(a.title)}</td><td>${a.hours}</td><td>${cum}</td><td>${esc(a.note||"")}</td></tr>`;
+   }).join("")||'<tr><td colspan="8">등록된 활동이 없습니다.</td></tr>'}
+   <tr class="sum-row"><td colspan="5">${sm}학기 합계</td><td colspan="3">${cum}시간</td></tr>
+   </tbody></table>`;
+ };
+ return `<h2>${cls.grade}학년 ${S.school.year}학년도 창의적 체험활동 학기별 차시 진도표</h2>`+tblSem(1)+tblSem(2);
 }
 
 function docProjectsHtml(grade){
@@ -1002,7 +1103,11 @@ function buildDocHtml(kind,opts={}){
   case "creative":return `<h1>${esc(S.school.name)} ${g}학년 창체 운영계획</h1>`+docCreativeHtml(g);
   case "safety":return `<h1>${esc(S.school.name)} ${g}학년 학교안전교육(51차시)</h1>`+docSafetyHtml(cls);
   case "topics":return `<h1>${esc(S.school.name)} ${g}학년 범교과 지도계획</h1>`+docTopicsHtml(cls);
-  case "progress":return `<h1>${esc(S.school.name)} 진도표</h1>`+docProgressHtml(cls,sem);
+  case "progress":return `<h1>${esc(S.school.name)} 교과·창체 전 과목 진도표</h1>`+docProgressHtml(cls,sem);
+  case "progress_annual_grid":return `<h1>${esc(S.school.name)} 교육과정 연간지도 계획 진도표</h1>`+docProgressAnnualGridHtml(cls);
+  case "progress_unit":return `<h1>${esc(S.school.name)} 교과별 단원·차시 요약 진도표</h1>`+docProgressUnitSummaryHtml(cls);
+  case "progress_subject":return `<h1>${esc(S.school.name)} 교과별 단독 진도표</h1>`+docProgressSubjectHtml(cls,sem,opts.subject);
+  case "progress_creative":return `<h1>${esc(S.school.name)} 창체 학기별 진도표</h1>`+docProgressCreativeHtml(cls);
   case "projects":return `<h1>${esc(S.school.name)} 프로젝트 학습 계획</h1>`+docProjectsHtml(g);
   default:return docCurriculum5ChHtml(g);
  }
@@ -1075,12 +1180,16 @@ const CLEAN_FILE_PREFIX={
  classes:"학급별_기초시간표",
  teachers:"전담교사별_시간표",
  rooms:"특별실별_시간표",
- annual:"연간시간표",
+ annual:"연간시간표_통계",
  weekly:"주간학습안내",
+ progress_annual_grid:"연간지도계획_3과목진도표",
+ progress:"전과목_차시별진도표",
+ progress_unit:"교과별_단원요약진도표",
+ progress_subject:"교과단독_상세진도표",
+ progress_creative:"창체_학기별진도표",
  creative:"창의적체험활동_계획",
  safety:"학교안전교육_51차시",
  topics:"범교과_지도계획",
- progress:"연간진도표",
  projects:"프로젝트학습_계획"
 };
 
@@ -1097,7 +1206,8 @@ async function exportDocHwpx(kind,opts={}){
    const title=`${S.school.name||"학교"} ${S.school.year} ${meta.label}`;
    blob=await buildHwpxFromHtml(html,title,meta.landscape);
    const prefix=CLEAN_FILE_PREFIX[kind]||kind;
-   fname=`${prefix}_${targetGrade}학년_${todayCompact()}.hwpx`;
+   const subjTag=(kind==="progress_subject"&&(opts.subject||exportProgressSubject))?`_${opts.subject||exportProgressSubject}`:"";
+   fname=`${prefix}${subjTag}_${targetGrade}학년_${todayCompact()}.hwpx`;
   }
   const url=triggerBlobDownload(fname,blob);
   const sizeKb=(blob.size/1024).toFixed(1);
@@ -1114,7 +1224,8 @@ async function exportDocXlsx(kind,opts={}){
   const sheets=htmlToXlsxSheets(html,meta.label.slice(0,22));
   const blob=await buildXlsxBlob(sheets);
   const prefix=CLEAN_FILE_PREFIX[kind]||kind;
-  const fname=`${prefix}_${opts.grade||curGradeStr()}학년_${todayCompact()}.xlsx`;
+  const subjTag=(kind==="progress_subject"&&(opts.subject||exportProgressSubject))?`_${opts.subject||exportProgressSubject}`:"";
+  const fname=`${prefix}${subjTag}_${opts.grade||curGradeStr()}학년_${todayCompact()}.xlsx`;
   const url=triggerBlobDownload(fname,blob);
   const sizeKb=(blob.size/1024).toFixed(1);
   showToastHtml(`✔ 엑셀 생성 완료 (${sizeKb}KB · 시트 ${sheets.length}개) · 자동 저장이 안 되면 클릭: <a href="${url}" download="${esc(fname)}" style="color:inherit;text-decoration:underline;font-weight:800">${esc(fname)}</a>`,"ok");
@@ -1125,7 +1236,7 @@ async function exportDocXlsx(kind,opts={}){
 
 async function exportAllXlsxWorkbook(){
  try{
-  const targets=["eval","plan","events","classes","teachers","rooms","creative","safety","topics","projects"];
+  const targets=["eval","plan","events","classes","teachers","rooms","annual","progress_annual_grid","progress_unit","progress","creative","safety","topics","projects"];
   const allSheets=[];
   targets.forEach(k=>{
    const meta=DOC_CATALOG.find(d=>d.id===k);

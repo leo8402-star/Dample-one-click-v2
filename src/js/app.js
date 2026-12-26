@@ -1,9 +1,10 @@
 /* ---------- 앱 셸 렌더링 · 이벤트 바인딩 · 초기화 ---------- */
 const TAB_RENDERERS=[
  renderInfoTab, renderScheduleTab, renderPlanTab, renderTimetableTab,
- renderOperationTab, renderManageTab, renderCheckTab, renderExportTab
+ renderAnnualEditorTab, renderOperationTab, renderManageTab, renderCheckTab, renderExportTab
 ];
 let selectedExportGrades=["1","2","3","4","5","6"];
+let exportProgressSubject="국어";
 let evalBuilder={subject:"국어",domain:"",unit:"",selectedStds:[],methods:["서술·논술형","관찰평가"],sem:"1학기",timing:"4월",element:"",scale:"3",levels:{very:"",good:"",normal:"",effort:""}};
 
 let toastHtml="";
@@ -26,7 +27,7 @@ function switchGrade(g){
  if(list.length&&!list.some(c=>c.id===S.ui.classId))S.ui.classId=list[0].id;
  selChip=null;selCell=null;undoStack=[];neisDiffs=[];
  const gd=S.grades[g];
- if(gd.subjects.length)progSubject=gd.subjects[0].name;
+ if(gd.subjects.length){progSubject=gd.subjects[0].name;exportProgressSubject=gd.subjects[0].name;}
  curProjectId=gd.projects.length?gd.projects[0].id:1;
  evalBuilder.scale="3";
  evalBuilder.domain="";evalBuilder.unit="";evalBuilder.selectedStds=[];
@@ -49,7 +50,7 @@ function render(){
  const ev=evaluateGrade(g);
 
  $("#headActions").innerHTML=`
-  <span class="status-chip ${S.sample?"":"mine"}">${S.sample?"● 2027학년도 샘플 체험 중":"● 우리 학교 자료 (자동 저장)"}</span>
+  <span class="status-chip ${S.sample?"":"mine"}">${S.sample?`● ${S.school.year}학년도 샘플 체험 중`:`● 우리 학교 자료 (${S.school.year}학년도)`}</span>
   <button type="button" class="btn sm ${geminiKey()?"good":"sub"}" data-open-api>${geminiKey()?"✔ API 연결됨":"⚙ API 설정"}</button>
   <button type="button" class="btn sm sub" id="btnBlankStart">새 학교로 시작</button>
   <button type="button" class="btn sm sub" id="btnRestoreSample">2027 샘플 복원</button>`;
@@ -70,7 +71,7 @@ function render(){
     <button type="button" data-ctx-sem="2" class="${sem===2?"on":""}">2학기</button>
    </div>
   </div>
-  <div class="ctx-score" data-goto="6" title="7단계 최종 오류점검으로 이동">
+  <div class="ctx-score" data-goto="7" title="8단계 최종 오류점검·자동개선으로 이동">
    <span>${esc(S.school.name||"학교 미입력")} · ${g}학년 점검</span>
    <span class="pill ${ev.statusClass}">${ev.statusText}</span>
   </div>`;
@@ -814,7 +815,132 @@ function bindAll(){
  };
  $$("[data-del-evplan]").forEach(b=>b.onclick=()=>{curGradeObj().curriculumDoc.evaluations.splice(+b.dataset.delEvplan,1);save();render();});
 
- // 탭 8: 학교 틀 채우기 · 제출물 · 나이스 대조
+ // 5단계: 연간시간표 설정 (스쿨마스터 핵심 · 연중 상시 관리)
+ $$("[data-ae-brush]").forEach(b=>b.onclick=()=>{
+  const [subj,crDom]=b.dataset.aeBrush.split("|");
+  annualState.brush=subj;annualState.brushCrDom=crDom||"";
+  render();
+ });
+ $$("[data-ae-page]").forEach(b=>b.onclick=()=>{annualState.page=+b.dataset.aePage;render();});
+ const aePrev=$("#aePrevPage"), aeNext=$("#aeNextPage");
+ if(aePrev)aePrev.onclick=()=>{annualState.page=Math.max(0,annualState.page-1);render();};
+ if(aeNext)aeNext.onclick=()=>{annualState.page=annualState.page+1;render();};
+
+ $$("[data-ae-cell]").forEach(td=>td.onclick=()=>{
+  const [iso,pStr]=td.dataset.aeCell.split("|");
+  const p=+pStr;
+  const cls=curClass(), sem=curSem(), cs=curClassSem(cls,sem);
+  if(!cs.annualOverrides)cs.annualOverrides={};
+  if(annualState.brush==="__reset__"){
+   if(cs.annualOverrides[iso]){
+    delete cs.annualOverrides[iso][p];
+    if(!Object.keys(cs.annualOverrides[iso]).length)delete cs.annualOverrides[iso];
+   }
+  }else if(annualState.brush==="__event__"){
+   const curCell=getAnnualData(cls,sem).lessons.find(l=>l.date===iso);
+   const curSubj=(curCell&&curCell.cells[p])||"창체";
+   if(!cs.annualOverrides[iso])cs.annualOverrides[iso]={};
+   cs.annualOverrides[iso][p]={subj:curSubj,kind:"event",note:"행사적용수업",crDom:curSubj==="창체"?"auto":""};
+  }else{
+   if(!cs.annualOverrides[iso])cs.annualOverrides[iso]={};
+   const dow=dowOf(iso)-1;
+   const baseSubj=(cs.timetable[p]&&cs.timetable[p][dow])||"";
+   const isSame=(annualState.brush===baseSubj&&!annualState.brushCrDom);
+   if(isSame){
+    delete cs.annualOverrides[iso][p];
+    if(!Object.keys(cs.annualOverrides[iso]).length)delete cs.annualOverrides[iso];
+   }else{
+    cs.annualOverrides[iso][p]={subj:annualState.brush,kind:"edit",note:"",crDom:annualState.brush==="창체"?(annualState.brushCrDom||"auto"):""};
+   }
+  }
+  S.sample=false;invalidateCache();save();render();
+ });
+
+ const aeAuto=$("#aeAutoBalanceBtn");
+ if(aeAuto)aeAuto.onclick=()=>{
+  const res=autoBalanceAnnualTimetable(curClass(),curSem());
+  S.sample=false;save();
+  showToast(res.changed>0?`✔ ${curSem()}학기 연간시간표 ${res.changed}칸을 자동 조정해 교과별 시수를 맞췄습니다.`:`✔ ${curSem()}학기 연간시수가 이미 기준과 일치합니다.`,"ok");
+  render();
+ };
+ const aeCopy=$("#aeCopyGradeBtn");
+ if(aeCopy)aeCopy.onclick=()=>{
+  const cls=curClass(), sem=curSem(), cs=curClassSem(cls,sem);
+  const others=classesOfGrade(cls.grade).filter(c=>c.id!==cls.id);
+  if(!others.length){showToast("동학년 다른 학급이 없습니다.","info");return;}
+  if(!confirm(`${classLabel(cls)}의 ${sem}학기 연간시간표 수정 내역을 ${cls.grade}학년 다른 ${others.length}개 반에도 일괄 적용할까요?`))return;
+  others.forEach(oc=>{curClassSem(oc,sem).annualOverrides=clone(cs.annualOverrides||{});});
+  S.sample=false;invalidateCache();save();
+  showToast(`✔ ${cls.grade}학년 전 학급(${others.length+1}반)에 ${sem}학기 연간시간표를 일괄 적용했습니다.`,"ok");
+  render();
+ };
+ const aeApplyRng=$("#aeApplyBaseRangeBtn");
+ if(aeApplyRng)aeApplyRng.onclick=()=>{
+  const rs=$("#aeRangeStart")?.value||"", re=$("#aeRangeEnd")?.value||"";
+  if(!validDateStr(rs)||!validDateStr(re)||rs>re){showToast("⚠ 올바른 시작일·종료일을 선택해 주세요.","warn");return;}
+  annualState.rangeStart=rs;annualState.rangeEnd=re;
+  const cs=curClassSem(curClass(),curSem());
+  let cleared=0;
+  Object.keys(cs.annualOverrides||{}).forEach(iso=>{
+   if(iso>=rs&&iso<=re){cleared+=Object.keys(cs.annualOverrides[iso]).length;delete cs.annualOverrides[iso];}
+  });
+  S.sample=false;invalidateCache();save();
+  showToast(`✔ ${rs} ~ ${re} 구간에 기초시간표를 적용했습니다 (수정 내역 ${cleared}칸 초기화).`,"ok");
+  render();
+ };
+ const aeAddAdj=$("#aeAddAdjBtn");
+ if(aeAddAdj)aeAddAdj.onclick=()=>{
+  const date=$("#aeAdjDate")?.value||"", periods=Math.max(1,Math.min(8,+($("#aeAdjPeriods")?.value||4))), reason=($("#aeAdjReason")?.value||"").trim();
+  if(!validDateStr(date)){showToast("⚠ 날짜를 선택해 주세요.","warn");return;}
+  S.school.dayAdjustments=(S.school.dayAdjustments||[]).filter(a=>a.date!==date);
+  S.school.dayAdjustments.push({date,periods,reason,extraSubjects:[]});
+  S.sample=false;invalidateCache();save();showToast(`✔ ${date} ${periods}교시 단축·연장수업을 반영했습니다.`,"ok");render();
+ };
+ $$("[data-ae-del-adj]").forEach(b=>b.onclick=()=>{
+  S.school.dayAdjustments=(S.school.dayAdjustments||[]).filter(a=>a.date!==b.dataset.aeDelAdj);
+  S.sample=false;invalidateCache();save();render();
+ });
+ const aeAddEv=$("#aeAddEvBtn");
+ if(aeAddEv)aeAddEv.onclick=()=>{
+  const date=$("#aeEvDate")?.value||"", name=($("#aeEvName")?.value||"").trim(), type=$("#aeEvType")?.value||"행사";
+  if(!validDateStr(date)||!name){showToast("⚠ 행사 날짜와 이름을 입력해 주세요.","warn");return;}
+  S.school.events.push({date,name,type});
+  S.sample=false;invalidateCache();save();showToast(`✔ ${date} [${type}] ${name} 일정을 추가했습니다.`,"ok");render();
+ };
+ $$("[data-ae-del-ev]").forEach(b=>b.onclick=()=>{
+  const [dt,nm]=b.dataset.aeDelEv.split("|");
+  S.school.events=(S.school.events||[]).filter(e=>!(e.date===dt&&e.name===nm));
+  S.sample=false;invalidateCache();save();render();
+ });
+
+ // 8단계: 오류 자동 개선 (미리보기 → 확인 후 반영)
+ const afGrade=$("#autoFixGradeBtn"), afSchool=$("#autoFixSchoolBtn");
+ if(afGrade)afGrade.onclick=()=>{
+  const plan=planAutoFixes("grade");
+  modalState={type:"autofix",plan};render();
+ };
+ if(afSchool)afSchool.onclick=()=>{
+  const plan=planAutoFixes("school");
+  modalState={type:"autofix",plan};render();
+ };
+ const closeM2=$("#closeModalBtn2");
+ if(closeM2)closeM2.onclick=()=>{modalState=null;render();};
+ const confirmAf=$("#confirmAutoFixBtn");
+ if(confirmAf)confirmAf.onclick=()=>{
+  if(modalState&&modalState.type==="autofix"&&modalState.plan){
+   const cnt=modalState.plan.changes.length;
+   const afterErr=modalState.plan.after.errors;
+   applyAutoFixPlan(modalState.plan);
+   modalState=null;
+   showToast(`✔ 오류 자동 개선 ${cnt}건을 확인 후 반영했습니다! (전교 남은 오류: ${afterErr}건)`,"ok");
+   render();
+  }
+ };
+
+ // 9단계: 교과별 단독 진도표 과목 선택 · 학교 틀 채우기 · 제출물 · 나이스 대조
+ const expSubjSel=$("#exportProgSubjSel");
+ if(expSubjSel)expSubjSel.onchange=()=>{exportProgressSubject=expSubjSel.value;};
+
  const fillBtn=$("#fillHwpxBtn"), fillInp=$("#fillHwpxInput");
  if(fillBtn&&fillInp){
   fillBtn.onclick=()=>fillInp.click();
