@@ -576,9 +576,134 @@ function renderExportTab(){
  ${stepFooterHtml(8)}`;
 }
 
-/* ---------- 모달 (문서 미리보기 / 개별 차시 태그 편집 / 오류 자동 개선 확인 / API 설정) ---------- */
+/* ---------- 모달 (주간학습안내 편집 / 문서 미리보기 / 개별 차시 태그 편집 / 오류 자동 개선 확인 / API 설정) ---------- */
 function renderModal(){
  if(!modalState)return "";
+ if(modalState.type==="weeklyGuide"){
+  const cls=curClass(), sem=curSem();
+  const wg=buildWeeklyGuideData(cls,sem,modalState.weekMon);
+  const shade=S.ui.weeklyShade!==false;
+  const allWks=(typeof buildAnnualEditorWeeks==="function")?buildAnnualEditorWeeks(cls,sem).weeks:[];
+  const curIdx=allWks.findIndex(w=>w.mon===wg.weekMon);
+  const wkNo=modalState.wkNo||(curIdx>=0?allWks[curIdx].wkNo:"");
+  const hasPrev=curIdx>0, hasNext=curIdx>=0&&curIdx<allWks.length-1;
+  const specCnt=wg.rows.filter(r=>r.isSpec).length;
+  const evRowCnt=wg.rows.filter(r=>r.isEvent).length+wg.days.filter(d=>d.holN||d.closedEv||d.fullEv).length;
+  const cellCls=(isSpec,isEvent)=>{
+   if(!shade)return "";
+   if(isSpec&&isEvent)return "wg-both";
+   if(isEvent)return "wg-event";
+   if(isSpec)return "wg-spec";
+   return "";
+  };
+
+  return `<div class="modal-bg" id="modalBg"><div class="modal-box" style="max-width:1120px">
+   <div class="modal-head">
+    <div class="inline-row" style="gap:8px">
+     <button type="button" class="btn sm sub" id="wgPrevWeek" ${hasPrev?"":"disabled"} title="이전 주 주간학습안내">◀ 이전 주</button>
+     <h3>📅 ${classLabel(wg.cls)} ${wkNo?wkNo+"주 ":""}주간학습안내 <span class="small" style="font-weight:700">(${wg.weekMon} ~ ${wg.weekFri})</span></h3>
+     <button type="button" class="btn sm sub" id="wgNextWeek" ${hasNext?"":"disabled"} title="다음 주 주간학습안내">다음 주 ▶</button>
+    </div>
+    <div class="exp-row">
+     <button type="button" class="btn sm good" id="wgSaveBtn">💾 수정 내용 반영</button>
+     <button type="button" class="btn sm hwpx" id="wgHwpxBtn">📄 HWPX 저장</button>
+     <button type="button" class="btn sm pdf" id="wgPrintBtn">🖨 바로 인쇄</button>
+     <button type="button" class="btn sm sub" id="closeModalBtn">닫기</button>
+    </div>
+   </div>
+   <div class="modal-body">
+    <div id="wgToast">${toastHtml?`<div class="notice ${toastKind}" style="margin:0 0 12px">${toastHtml}</div>`:toastMsg?`<div class="notice ${toastKind}" style="margin:0 0 12px">${esc(toastMsg)}</div>`:""}</div>
+    <div class="wg-bar">
+     <label class="wg-toggle-lbl">
+      <input type="checkbox" id="wgShadeToggle" ${shade?"checked":""}>
+      전담·행사 표 음영 표시 (${shade?"켜짐 · HWPX·인쇄 동시 반영":"꺼짐 · 흰색 표로 출력"})
+     </label>
+     <div class="wg-legend">
+      <span class="wg-sw ${shade?"spec":"off"}">하늘색: 전담수업 (${specCnt}차시)</span>
+      <span class="wg-sw ${shade?"event":"off"}">살구색: 행사·공휴 (${evRowCnt}건)</span>
+      <span class="wg-sw ${shade?"both":"off"}">분홍색: 전담+행사</span>
+     </div>
+    </div>
+
+    <h4 style="margin:0 0 6px;color:var(--navy-d)">1. 주간 시간표 (월~금) — 음영 미리보기</h4>
+    <div class="tbl-wrap" style="margin:0 0 14px"><table class="wg-matrix">
+     <thead>
+      <tr>
+       <th style="width:62px">교시</th>
+       ${wg.days.map(dy=>{
+        const subEv=dy.holN||dy.closedEv?.name||dy.fullEv?.name||(dy.normalEvs.length?dy.normalEvs.map(e=>e.name).join("·"):"");
+        return `<th>${dy.iso.slice(5)} (${DAYS[dy.d]})${subEv?`<div class="small" style="font-size:10.5px;font-weight:700;color:#8a4f0a">${esc(subEv)}</div>`:""}</th>`;
+       }).join("")}
+      </tr>
+     </thead>
+     <tbody>
+      ${Array.from({length:wg.maxP},(_,p)=>`<tr>
+       <td><b>${p+1}교시</b></td>
+       ${wg.days.map(dy=>{
+        const c=dy.gridCells[p];
+        if(!c||c.kind==="empty")return `<td></td>`;
+        if(c.kind==="holiday"||c.kind==="closed"||c.kind==="fullevent"){
+         const lbl=c.kind==="holiday"?`[공휴일] ${c.label}`:c.kind==="closed"?`[휴업일] ${c.label}`:`[전일행사] ${c.label}`;
+         return `<td class="${shade?"wg-event":""}">${p===0?`<b>${esc(lbl)}</b>`:""}</td>`;
+        }
+        const badge=[];
+        if(c.isSpec)badge.push(`전담:${c.specLabel||"전담"}`);
+        if(c.isEvent)badge.push(c.eventLabel||"행사");
+        return `<td class="${cellCls(c.isSpec,c.isEvent)}"><b>${esc(c.subj)}</b>${badge.length?`<br><span class="wg-cell-badge">${esc(badge.join(" · "))}</span>`:""}</td>`;
+       }).join("")}
+      </tr>`).join("")}
+     </tbody>
+    </table></div>
+
+    <div class="flex-between" style="margin-bottom:6px">
+     <h4 style="margin:0;color:var(--navy-d)">2. 요일·교시별 학습 내용 (바로 클릭해 수정 → 6단계 진도표·HWPX·인쇄에 즉시 반영)</h4>
+     <span class="small">총 <b>${wg.rows.length}차시</b> · 칸을 수정하면 자동으로 저장되며 [수정 내용 반영]으로 확정할 수 있습니다.</span>
+    </div>
+    <div class="tbl-wrap" style="margin:0 0 14px"><table class="wg-edit-tbl">
+     <thead>
+      <tr>
+       <th style="width:86px">날짜</th>
+       <th style="width:52px">교시</th>
+       <th style="width:88px">교과(차시)</th>
+       <th style="width:170px">단원</th>
+       <th>학습 내용</th>
+       <th style="width:215px">전담 · 행사 · 준비물(비고)</th>
+      </tr>
+     </thead>
+     <tbody>
+      ${wg.rows.map(r=>{
+       const rCls=cellCls(r.isSpec,r.isEvent);
+       return `<tr class="${rCls}" data-wg-row="${r.slotKey}" data-wg-prid="${esc(r.prId)}" data-wg-subj="${esc(r.subj)}" data-wg-seq="${r.seq}">
+        <td>${r.iso.slice(5)} (${DAYS[r.day]})</td>
+        <td><b>${r.period+1}</b></td>
+        <td><b>${esc(r.subj)}</b>${r.seq?` <span class="small">(${r.seq})</span>`:""}</td>
+        <td><input type="text" data-wg-unit="${r.slotKey}" value="${esc(r.unit)}" placeholder="단원명 입력"></td>
+        <td><input type="text" data-wg-title="${r.slotKey}" value="${esc(r.title)}" placeholder="학습 내용 입력"></td>
+        <td class="left">
+         ${r.isSpec?`<span class="wg-tag spec">전담:${esc(r.specLabel||"전담")}</span>`:""}
+         ${r.isEvent?`<span class="wg-tag event">행사:${esc(r.eventLabel||"행사")}</span>`:""}
+         <input type="text" data-wg-note="${r.slotKey}" value="${esc(r.note)}" placeholder="준비물·안내 입력">
+        </td>
+       </tr>`;
+      }).join("")||'<tr><td colspan="6" style="padding:18px;color:var(--muted)">이 주에 배정된 정규 수업이 없습니다 (방학·휴업일·전일행사).</td></tr>'}
+     </tbody>
+    </table></div>
+
+    <h4 style="margin:0 0 6px;color:var(--navy-d)">3. 주간 안내사항 (가정통신 · 안전 · 준비물)</h4>
+    <textarea id="wgNoticeInp" rows="4" style="font-size:13.5px;line-height:1.55" placeholder="이번 주 가정통신, 행사 안내, 준비물, 안전 수칙을 입력하세요.">${esc(wg.notice)}</textarea>
+
+    <div class="flex-between" style="margin-top:14px">
+     <span class="small">※ HWPX 저장과 바로 인쇄 모두 상단의 <b>[전담·행사 표 음영 표시]</b> 켜짐/꺼짐 설정이 그대로 적용됩니다.</span>
+     <div class="exp-row">
+      <button type="button" class="btn sm good" id="wgSaveBtn2">💾 수정 내용 반영</button>
+      <button type="button" class="btn sm hwpx" id="wgHwpxBtn2">📄 HWPX 저장</button>
+      <button type="button" class="btn sm pdf" id="wgPrintBtn2">🖨 바로 인쇄</button>
+      <button type="button" class="btn sm sub" id="closeModalBtn2">닫기</button>
+     </div>
+    </div>
+   </div>
+  </div></div>`;
+ }
  if(modalState.type==="autofix"){
   const p=modalState.plan;
   const scopeLbl=p.scope==="school"?"전교 1~6학년 전체":`${p.targetGrades[0]}학년`;

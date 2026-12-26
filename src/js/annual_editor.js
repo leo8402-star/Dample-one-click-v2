@@ -129,7 +129,7 @@ function renderAnnualEditorTab(){
  return `<div class="page-head">
   <div>
    <h2><span class="step-no">5단계.</span> ${classLabel(cls)} 연간시간표 설정 <span class="pill ${curDiffSum===0?"ok":"warn"}" style="vertical-align:middle">${sem}학기 ${curDiffSum===0?"시수 일치":"증감 조정 필요"}</span></h2>
-   <p class="hint">기초시간표(4단계)와 학사일정(2단계)을 바탕으로 실제 수업 날짜·교시를 1년 내내 관리합니다. 여기서 수정한 교시는 <b>진도표·안전 51차시·범교과·주간학습안내·HWPX</b>에 즉시 반영됩니다.</p>
+   <p class="hint">기초시간표(4단계)와 학사일정(2단계)을 바탕으로 실제 수업 날짜·교시를 1년 내내 관리합니다. <b>각 주의 제목(1주, 2주…)을 누르면 그 주의 주간학습안내</b>가 열려 전담·행사 음영, 즉시 수정, HWPX 저장·바로 인쇄를 할 수 있습니다.</p>
   </div>
   <div class="page-tools">
    <button type="button" class="btn navy sm" id="aeAutoBalanceBtn">✨ ${sem}학기 연간시수 자동맞추기</button>
@@ -201,7 +201,10 @@ function renderAnnualEditorTab(){
 
    <div class="ae-weeks-grid">
     ${pageWeeks.map(w=>`<div class="ae-wk-card">
-     <div class="ae-wk-head"><b>${w.wkNo}주</b> <span>(${w.label})</span></div>
+     <div class="ae-wk-head" data-ae-open-week="${w.mon}|${w.wkNo}" role="button" tabindex="0" title="클릭하면 ${w.wkNo}주(${w.label}) 주간학습안내가 열립니다">
+      <span><b>${w.wkNo}주</b> <span class="ae-wk-dates">(${w.label})</span></span>
+      <span class="ae-wk-guide-btn">📄 주간안내</span>
+     </div>
      <table class="ae-wk-tbl">
       <thead>
        <tr>

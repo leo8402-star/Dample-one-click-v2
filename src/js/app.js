@@ -10,13 +10,15 @@ let evalBuilder={subject:"국어",domain:"",unit:"",selectedStds:[],methods:["�
 let toastHtml="";
 function showToast(msg,kind="ok"){
  toastMsg=msg;toastHtml="";toastKind=kind;
- const el=$("#toastBox");
- if(el)el.innerHTML=msg?`<div class="notice ${kind}" style="margin:0 0 12px">${esc(msg)}</div>`:"";
+ const box=msg?`<div class="notice ${kind}" style="margin:0 0 12px">${esc(msg)}</div>`:"";
+ const el=$("#toastBox"); if(el)el.innerHTML=box;
+ const wg=$("#wgToast"); if(wg)wg.innerHTML=box;
 }
 function showToastHtml(html,kind="ok"){
  toastMsg="";toastHtml=html;toastKind=kind;
- const el=$("#toastBox");
- if(el)el.innerHTML=html?`<div class="notice ${kind}" style="margin:0 0 12px">${html}</div>`:"";
+ const box=html?`<div class="notice ${kind}" style="margin:0 0 12px">${html}</div>`:"";
+ const el=$("#toastBox"); if(el)el.innerHTML=box;
+ const wg=$("#wgToast"); if(wg)wg.innerHTML=box;
 }
 
 function switchGrade(g){
@@ -913,6 +915,93 @@ function bindAll(){
   S.sample=false;invalidateCache();save();render();
  });
 
+ // 5단계 주 클릭 → 주간학습안내 모달 열기 / 음영 ON·OFF / 즉시 수정 반영 / HWPX / 바로 인쇄
+ $$("[data-ae-open-week]").forEach(el=>{
+  const openWk=()=>{
+   const [weekMon,wkNoStr]=el.dataset.aeOpenWeek.split("|");
+   toastMsg="";toastHtml="";
+   modalState={type:"weeklyGuide",weekMon,wkNo:+wkNoStr||0};
+   render();
+  };
+  el.onclick=openWk;
+  el.onkeydown=e=>{if(e.key==="Enter"||e.key===" "){e.preventDefault();openWk();}};
+ });
+ if(modalState&&modalState.type==="weeklyGuide"){
+  const saveWeeklyEditsFromDom=(silent)=>{
+   const cls=curClass(), sem=curSem(), cs=curClassSem(cls,sem);
+   const weekMon=modalState.weekMon;
+   if(!cs.weeklyGuides)cs.weeklyGuides={};
+   if(!cs.weeklyGuides[weekMon])cs.weeklyGuides[weekMon]={slotNotes:{},notice:""};
+   const store=cs.weeklyGuides[weekMon];
+   if(!store.slotNotes)store.slotNotes={};
+   let updated=0;
+   $$("tr[data-wg-row]").forEach(tr=>{
+    const slotKey=tr.dataset.wgRow;
+    const prId=tr.dataset.wgPrid||"";
+    const subj=tr.dataset.wgSubj||"";
+    const seq=+tr.dataset.wgSeq||0;
+    const unitVal=(tr.querySelector(`[data-wg-unit="${slotKey}"]`)?.value||"").trim();
+    const titleVal=(tr.querySelector(`[data-wg-title="${slotKey}"]`)?.value||"").trim();
+    const noteVal=(tr.querySelector(`[data-wg-note="${slotKey}"]`)?.value||"").trim();
+    store.slotNotes[slotKey]=noteVal;
+    let pr=prId?(cs.progress||[]).find(x=>x.id===prId):null;
+    if(!pr&&subj&&seq>0){
+     pr=(cs.progress||[]).find(x=>!x.excess&&x.subject===subj&&x.seq===seq)||null;
+    }
+    if(pr){
+     if(pr.unit!==unitVal||pr.title!==titleVal||pr.memo!==noteVal){
+      pr.unit=unitVal;pr.title=titleVal;pr.memo=noteVal;updated++;
+     }
+    }else if(subj&&(unitVal||titleVal||noteVal)){
+     if(!cs.progress)cs.progress=[];
+     cs.progress.push({id:uid("pr"),subject:subj,seq:seq||1,unit:unitVal,title:titleVal,pages:"",safetyId:"",safetySub:"",tags:[],memo:noteVal,excess:false});
+     updated++;
+    }
+   });
+   const noticeEl=$("#wgNoticeInp");
+   if(noticeEl)store.notice=noticeEl.value;
+   S.sample=false;invalidateCache();save();
+   if(!silent)showToast(`✔ ${modalState.wkNo?modalState.wkNo+"주 ":""}주간학습안내 수정 내용을 반영했습니다${updated?` (진도·비고 ${updated}건 반영)`:""}.`,"ok");
+  };
+
+  $$("[data-wg-unit],[data-wg-title],[data-wg-note],#wgNoticeInp").forEach(el=>{
+   el.onchange=()=>saveWeeklyEditsFromDom(true);
+  });
+  const wgShade=$("#wgShadeToggle");
+  if(wgShade)wgShade.onchange=()=>{
+   saveWeeklyEditsFromDom(true);
+   S.ui.weeklyShade=wgShade.checked;
+   save();render();
+  };
+  const shiftWeek=delta=>{
+   saveWeeklyEditsFromDom(true);
+   const wks=buildAnnualEditorWeeks(curClass(),curSem()).weeks;
+   const idx=wks.findIndex(w=>w.mon===modalState.weekMon);
+   const nxt=wks[idx+delta];
+   if(nxt){toastMsg="";toastHtml="";modalState={type:"weeklyGuide",weekMon:nxt.mon,wkNo:nxt.wkNo};render();}
+  };
+  const wgPrev=$("#wgPrevWeek"), wgNext=$("#wgNextWeek");
+  if(wgPrev)wgPrev.onclick=()=>shiftWeek(-1);
+  if(wgNext)wgNext.onclick=()=>shiftWeek(1);
+
+  const onSave=()=>{saveWeeklyEditsFromDom(false);render();};
+  const onHwpx=()=>{
+   saveWeeklyEditsFromDom(true);
+   exportDocHwpx("weekly",{cls:curClass(),sem:curSem(),weekStart:modalState.weekMon,wkNo:modalState.wkNo,shade:S.ui.weeklyShade!==false});
+  };
+  const onPrint=()=>{
+   saveWeeklyEditsFromDom(true);
+   printDocPdf("weekly",{cls:curClass(),sem:curSem(),weekStart:modalState.weekMon,wkNo:modalState.wkNo,shade:S.ui.weeklyShade!==false});
+  };
+  const onClose=()=>{saveWeeklyEditsFromDom(true);modalState=null;render();};
+  ["#wgSaveBtn","#wgSaveBtn2"].forEach(id=>{const b=$(id);if(b)b.onclick=onSave;});
+  ["#wgHwpxBtn","#wgHwpxBtn2"].forEach(id=>{const b=$(id);if(b)b.onclick=onHwpx;});
+  ["#wgPrintBtn","#wgPrintBtn2"].forEach(id=>{const b=$(id);if(b)b.onclick=onPrint;});
+  ["#closeModalBtn","#closeModalBtn2"].forEach(id=>{const b=$(id);if(b)b.onclick=onClose;});
+  const mBgW=$("#modalBg");
+  if(mBgW)mBgW.onclick=e=>{if(e.target===mBgW)onClose();};
+ }
+
  // 8단계: 오류 자동 개선 (미리보기 → 확인 후 반영)
  const afGrade=$("#autoFixGradeBtn"), afSchool=$("#autoFixSchoolBtn");
  if(afGrade)afGrade.onclick=()=>{
@@ -924,7 +1013,7 @@ function bindAll(){
   modalState={type:"autofix",plan};render();
  };
  const closeM2=$("#closeModalBtn2");
- if(closeM2)closeM2.onclick=()=>{modalState=null;render();};
+ if(closeM2&&modalState&&modalState.type==="autofix")closeM2.onclick=()=>{modalState=null;render();};
  const confirmAf=$("#confirmAutoFixBtn");
  if(confirmAf)confirmAf.onclick=()=>{
   if(modalState&&modalState.type==="autofix"&&modalState.plan){

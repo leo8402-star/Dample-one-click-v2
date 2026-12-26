@@ -184,31 +184,162 @@ function docAnnualHtml(cls,sem){
   </tbody></table>`;
 }
 
-function docWeeklyHtml(cls,sem,weekStart){
+/* ---------- 주간학습안내 공용 데이터 빌더 (5단계 주 클릭 편집 모달 · HWPX · 인쇄 100% 공용) ---------- */
+function buildWeeklyGuideData(cls,sem,weekStart){
  cls=cls||curClass();sem=sem||curSem();
+ const gd=S.grades[String(cls.grade)], cs=curClassSem(cls,sem);
  const data=getAnnualData(cls,sem);
- const first=weekStart||(data.lessons[0]?data.lessons[0].date:semRange(sem)[0]);
- const weekEnd=addDaysStr(first,6);
- const weekLessons=data.lessons.filter(l=>l.date>=first&&l.date<=weekEnd);
- const cs=curClassSem(cls,sem);
- // 주간 진도 매칭
+ const rawStart=weekStart||(data.lessons[0]?data.lessons[0].date:semRange(sem)[0]);
+ const stDow=dowOf(rawStart);
+ const monOff=stDow===0?-6:(stDow>0?1-stDow:0);
+ const weekMon=addDaysStr(rawStart,monOff);
+ const weekFri=addDaysStr(weekMon,4);
+ const weekEnd=addDaysStr(weekMon,6);
+
+ // 선택 주 직전까지의 교과별 누적 차시 계산
  const seqCounter={};
  data.lessons.forEach(l=>{
-  if(l.date<first)l.cells.forEach(c=>{if(c)seqCounter[c]=(seqCounter[c]||0)+1;});
+  if(l.date<weekMon)l.cells.forEach(c=>{if(c)seqCounter[c]=(seqCounter[c]||0)+1;});
  });
+
+ const lessonByDate=new Map(data.lessons.map(l=>[l.date,l]));
+ const evList=S.school.events||[];
+ const adjMap=new Map((S.school.dayAdjustments||[]).map(a=>[a.date,a]));
+ let maxP=Math.max(5,...gd.periods);
+ for(let d=0;d<5;d++){
+  const L0=lessonByDate.get(addDaysStr(weekMon,d));
+  if(L0&&L0.periods>maxP)maxP=L0.periods;
+ }
+ const wgStore=(cs.weeklyGuides&&cs.weeklyGuides[weekMon])||{};
+ const slotNotes=wgStore.slotNotes||{};
+
+ const days=[];
  const rows=[];
- weekLessons.forEach(l=>{
-  l.cells.forEach((subj,p)=>{
-   if(!subj)return;
-   seqCounter[subj]=(seqCounter[subj]||0)+1;
-   const pr=(cs.progress||[]).find(x=>!x.excess&&x.subject===subj&&x.seq===seqCounter[subj]);
-   rows.push(`<tr><td>${l.date.slice(5)} (${DAYS[l.day]})</td><td>${p+1}교시</td><td><b>${esc(subj)}</b></td><td>${seqCounter[subj]}차시</td><td class="left">${esc(pr?pr.title:"")}</td><td class="left">${esc(l.event||"")}</td></tr>`);
-  });
- });
- return `<h2>${classLabel(cls)} 주간학습안내 (${first} ~ ${weekEnd})</h2>
-  <p>담임: ${esc(cls.teacher||"")} · 학급 특색: ${esc(cls.classFeature||"")}</p>
-  <table><thead><tr><th>날짜</th><th>교시</th><th>교과</th><th>차시</th><th>학습 내용</th><th>안내·행사</th></tr></thead>
-  <tbody>${rows.join("")||'<tr><td colspan="6">선택한 주에 수업일이 없습니다.</td></tr>'}</tbody></table>`;
+ const weekEvents=[];
+
+ for(let d=0;d<5;d++){
+  const iso=addDaysStr(weekMon,d);
+  const holN=holidayName(iso);
+  const dayEvs=evList.filter(e=>e.date===iso);
+  const closedEv=dayEvs.find(e=>e.type==="휴업일");
+  const fullEv=dayEvs.find(e=>e.type==="전일행사");
+  const normalEvs=dayEvs.filter(e=>e.type==="행사");
+  const L=lessonByDate.get(iso)||null;
+  const adj=adjMap.get(iso)||null;
+  if(holN)weekEvents.push(`${iso.slice(5)}(${DAYS[d]}) [공휴일] ${holN}`);
+  dayEvs.forEach(e=>weekEvents.push(`${iso.slice(5)}(${DAYS[d]}) [${e.type}] ${e.name}`));
+  if(adj&&adj.reason)weekEvents.push(`${iso.slice(5)}(${DAYS[d]}) [${adj.periods}교시] ${adj.reason}`);
+
+  const gridCells=[];
+  for(let p=0;p<maxP;p++){
+   if(holN){gridCells.push({kind:"holiday",label:holN,isSpec:false,isEvent:true});continue;}
+   if(closedEv){gridCells.push({kind:"closed",label:closedEv.name,isSpec:false,isEvent:true});continue;}
+   if(fullEv){gridCells.push({kind:"fullevent",label:fullEv.name,isSpec:false,isEvent:true});continue;}
+   if(!L||p>=L.periods){gridCells.push({kind:"empty",label:"",isSpec:false,isEvent:false});continue;}
+
+   const subj=L.cells[p]||"";
+   const meta=(L.cellMeta&&L.cellMeta[p])||{kind:"base"};
+   const asg=(cs.assignments&&cs.assignments[d+"-"+p])||null;
+   const tObj=asg&&asg.teacherId?teacherById(asg.teacherId):null;
+   const rObj=asg&&asg.roomId?roomById(asg.roomId):null;
+   const isSpec=!!(tObj||(asg&&asg.roomId));
+   const specLabel=[tObj?tObj.name+"T":"",rObj?rObj.name:""].filter(Boolean).join("·");
+   const isEvent=(meta.kind==="event")||!!(L.event&&subj==="창체")||(normalEvs.length>0&&p===0&&/시업식|입학식|개학식|방학식|종업식/.test(L.event||""));
+   const eventLabel=meta.kind==="event"?(meta.note||L.event||"행사수업"):(isEvent?L.event:"");
+
+   let seq=0, pr=null;
+   if(subj){
+    seqCounter[subj]=(seqCounter[subj]||0)+1;
+    seq=seqCounter[subj];
+    pr=(cs.progress||[]).find(x=>!x.excess&&x.subject===subj&&x.seq===seq)||null;
+   }
+   const slotKey=`${iso}|${p}`;
+   const sDom=pr&&pr.safetyId?SAFETY_7_DOMAINS.find(x=>x.id===pr.safetyId):null;
+   const autoTags=[sDom?`안전:${sDom.name}`:"",...(pr&&pr.tags||[])].filter(Boolean).join(", ");
+   const noteVal=slotNotes[slotKey]!=null?slotNotes[slotKey]:(pr&&pr.memo!=null&&pr.memo!==""?pr.memo:(autoTags||""));
+
+   gridCells.push({kind:"lesson",subj,seq,isSpec,specLabel,isEvent,eventLabel,prId:pr?pr.id:""});
+   if(subj){
+    rows.push({
+     slotKey,iso,day:d,period:p,subj,seq,
+     prId:pr?pr.id:"",
+     unit:pr?pr.unit||"":"",
+     title:pr?pr.title||"":"",
+     note:noteVal,
+     isSpec,specLabel,isEvent,eventLabel,
+     dayEvent:L.event||""
+    });
+   }
+  }
+  days.push({iso,d,holN,closedEv,fullEv,normalEvs,adj,gridCells});
+ }
+
+ const defaultNotice=weekEvents.length
+  ?weekEvents.map(x=>`• ${x}`).join("\n")+"\n• 등교 및 하교 시 교통안전 수칙을 잘 지킵시다."
+  :"• 이번 주 준비물과 과제, 안전 수칙을 가정에서도 함께 확인해 주세요.";
+ const notice=wgStore.notice!=null?wgStore.notice:defaultNotice;
+
+ return {cls,gd,sem,weekMon,weekFri,weekEnd,maxP,days,rows,weekEvents,notice};
+}
+
+function docWeeklyHtml(cls,sem,weekStart,opts={}){
+ const wg=buildWeeklyGuideData(cls,sem,weekStart);
+ const shade=opts.shade!=null?!!opts.shade:(S.ui.weeklyShade!==false);
+ const wkLbl=opts.wkNo?`${opts.wkNo}주 `:"";
+ const shadeAttr=(isSpec,isEvent)=>{
+  if(!shade)return "";
+  if(isSpec&&isEvent)return ' class="wg-both" data-bf="17"';
+  if(isEvent)return ' class="wg-event" data-bf="16"';
+  if(isSpec)return ' class="wg-spec" data-bf="15"';
+  return "";
+ };
+
+ // 1. 주간 시간표 매트릭스 (월~금 × 1~maxP교시)
+ const matrixRows=Array.from({length:wg.maxP},(_,p)=>`<tr>
+  <td><b>${p+1}교시</b></td>
+  ${wg.days.map(dy=>{
+   const c=dy.gridCells[p];
+   if(!c||c.kind==="empty")return `<td></td>`;
+   if(c.kind==="holiday"||c.kind==="closed"||c.kind==="fullevent"){
+    const lbl=c.kind==="holiday"?`[공휴일]\n${c.label}`:c.kind==="closed"?`[휴업일]\n${c.label}`:`[전일행사]\n${c.label}`;
+    return `<td${shade?' class="wg-event" data-bf="16"':""}>${p===0?esc(lbl).replace(/\n/g,"<br>"):""}</td>`;
+   }
+   const badgeParts=[];
+   if(c.isSpec)badgeParts.push(`전담:${c.specLabel||"전담"}`);
+   if(c.isEvent)badgeParts.push(c.eventLabel||"행사");
+   return `<td${shadeAttr(c.isSpec,c.isEvent)}><b>${esc(c.subj)}</b>${badgeParts.length?`<br><span style="font-size:10px">(${esc(badgeParts.join("·"))})</span>`:""}</td>`;
+  }).join("")}
+ </tr>`).join("");
+
+ // 2. 요일·교시별 학습 내용 상세표
+ const detailRows=wg.rows.map(r=>{
+  const tagParts=[];
+  if(r.isSpec)tagParts.push(`[전담:${r.specLabel||"전담"}]`);
+  if(r.isEvent)tagParts.push(`[행사:${r.eventLabel||"행사"}]`);
+  const noteTxt=[...tagParts,r.note].filter(Boolean).join(" ");
+  const sa=shadeAttr(r.isSpec,r.isEvent);
+  const clsPart=sa?(r.isSpec&&r.isEvent?"wg-both":r.isEvent?"wg-event":"wg-spec"):"";
+  const bfPart=sa?(r.isSpec&&r.isEvent?' data-bf="17"':r.isEvent?' data-bf="16"':' data-bf="15"'):"";
+  return `<tr${clsPart?` class="${clsPart}"`:""}>
+   <td${bfPart}>${r.iso.slice(5)} (${DAYS[r.day]})</td>
+   <td${bfPart}>${r.period+1}교시</td>
+   <td${bfPart}><b>${esc(r.subj)}</b>${r.seq?` (${r.seq})`:""}</td>
+   <td class="left"${bfPart}>${esc(r.unit||"-")}</td>
+   <td class="left"${bfPart}>${esc(r.title||"")}</td>
+   <td class="left"${bfPart}>${esc(noteTxt)}</td>
+  </tr>`;
+ }).join("")||'<tr><td colspan="6">선택한 주에 배정된 수업이 없습니다.</td></tr>';
+
+ const legendTxt=shade?" · 음영 안내: [하늘색=전담수업 / 살구색=행사수업 / 분홍색=전담+행사]":"";
+ return `<h2>${esc(S.school.name||"초등학교")} ${classLabel(wg.cls)} ${S.school.year}학년도 ${wg.sem}학기 ${wkLbl}주간학습안내</h2>
+  <p class="center"><b>기간:</b> ${wg.weekMon} ~ ${wg.weekFri} · <b>담임:</b> ${esc(wg.cls.teacher||"미지정")}${legendTxt}</p>
+  <h3>1. 주간 시간표 (월~금)</h3>
+  <table data-cols="10,18,18,18,18,18"><thead><tr><th>교시</th>${wg.days.map(dy=>`<th>${dy.iso.slice(5)} (${DAYS[dy.d]})</th>`).join("")}</tr></thead><tbody>${matrixRows}</tbody></table>
+  <h3>2. 요일·교시별 학습 내용 및 안내</h3>
+  <table class="compact" data-cols="12,7,10,16,35,20"><thead><tr><th>날짜</th><th>교시</th><th>교과(차시)</th><th>단원</th><th>학습 내용</th><th>전담·행사·준비물</th></tr></thead>
+  <tbody>${detailRows}</tbody></table>
+  <h3>3. 주간 안내사항 (가정통신 · 안전 · 준비물)</h3>
+  <div class="feature-box">${esc(wg.notice||"")}</div>`;
 }
 
 function docCreativeHtml(grade){
@@ -1099,7 +1230,7 @@ function buildDocHtml(kind,opts={}){
   case "teachers":return `<h1>${esc(S.school.name)} 전담교사별 시간표</h1>`+docTeachersHtml();
   case "rooms":return `<h1>${esc(S.school.name)} 특별실별 시간표</h1>`+docRoomsHtml();
   case "annual":return `<h1>${esc(S.school.name)} 연간시간표</h1>`+docAnnualHtml(cls,sem);
-  case "weekly":return `<h1>${esc(S.school.name)} 주간학습안내</h1>`+docWeeklyHtml(cls,sem,opts.weekStart);
+  case "weekly":return docWeeklyHtml(cls,sem,opts.weekStart,opts);
   case "creative":return `<h1>${esc(S.school.name)} ${g}학년 창체 운영계획</h1>`+docCreativeHtml(g);
   case "safety":return `<h1>${esc(S.school.name)} ${g}학년 학교안전교육(51차시)</h1>`+docSafetyHtml(cls);
   case "topics":return `<h1>${esc(S.school.name)} ${g}학년 범교과 지도계획</h1>`+docTopicsHtml(cls);
@@ -1207,7 +1338,13 @@ async function exportDocHwpx(kind,opts={}){
    blob=await buildHwpxFromHtml(html,title,meta.landscape);
    const prefix=CLEAN_FILE_PREFIX[kind]||kind;
    const subjTag=(kind==="progress_subject"&&(opts.subject||exportProgressSubject))?`_${opts.subject||exportProgressSubject}`:"";
-   fname=`${prefix}${subjTag}_${targetGrade}학년_${todayCompact()}.hwpx`;
+   if(kind==="weekly"&&opts.weekStart){
+    const cObj=opts.cls||curClass();
+    const wkTag=opts.wkNo?`${opts.wkNo}주_`:"";
+    fname=`${prefix}_${cObj.grade}학년${cObj.classNo}반_${wkTag}${opts.weekStart.replace(/-/g,"")}.hwpx`;
+   }else{
+    fname=`${prefix}${subjTag}_${targetGrade}학년_${todayCompact()}.hwpx`;
+   }
   }
   const url=triggerBlobDownload(fname,blob);
   const sizeKb=(blob.size/1024).toFixed(1);
@@ -1225,7 +1362,14 @@ async function exportDocXlsx(kind,opts={}){
   const blob=await buildXlsxBlob(sheets);
   const prefix=CLEAN_FILE_PREFIX[kind]||kind;
   const subjTag=(kind==="progress_subject"&&(opts.subject||exportProgressSubject))?`_${opts.subject||exportProgressSubject}`:"";
-  const fname=`${prefix}${subjTag}_${opts.grade||curGradeStr()}학년_${todayCompact()}.xlsx`;
+  let fname;
+  if(kind==="weekly"&&opts.weekStart){
+   const cObj=opts.cls||curClass();
+   const wkTag=opts.wkNo?`${opts.wkNo}주_`:"";
+   fname=`${prefix}_${cObj.grade}학년${cObj.classNo}반_${wkTag}${opts.weekStart.replace(/-/g,"")}.xlsx`;
+  }else{
+   fname=`${prefix}${subjTag}_${opts.grade||curGradeStr()}학년_${todayCompact()}.xlsx`;
+  }
   const url=triggerBlobDownload(fname,blob);
   const sizeKb=(blob.size/1024).toFixed(1);
   showToastHtml(`✔ 엑셀 생성 완료 (${sizeKb}KB · 시트 ${sheets.length}개) · 자동 저장이 안 되면 클릭: <a href="${url}" download="${esc(fname)}" style="color:inherit;text-decoration:underline;font-weight:800">${esc(fname)}</a>`,"ok");
